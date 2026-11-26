@@ -69,3 +69,7 @@ Read `docs/ARCHITECTURE.md` and `docs/DEBATE_PROTOCOL.md` before writing code.
 - Use `/add-council-member` to create a new persona and `/run-debate` to try a debate from the CLI.
 - Use the `persona-designer` subagent to review a new persona and `debate-judge` to grade a transcript.
 - Keep commits small and conventional (`feat:`, `fix:`, `docs:`).
+
+## Testing
+- `node life-council/web/test/e2e.cjs` runs 51 end-to-end checks against `web/index.html` with a fake Claude (`sample`) and a fake `db`. Screenshots go to `$OUT` (default `./test-shots`).
+- Real model replies can only be checked on claude.ai while signed in.

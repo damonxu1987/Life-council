@@ -9,3 +9,4 @@ data/*.db
 .claude/settings.local.json
 playwright-report/
 test-results/
+test-shots/
