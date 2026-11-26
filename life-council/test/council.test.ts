@@ -1,0 +1,95 @@
+import { describe, it, expect } from "vitest";
+import { runTurn, botSystem, type TurnInput } from "@/lib/council";
+import type { LLM, StreamArgs } from "@/lib/llm";
+import type { Bot, ChatEvent, Council, Msg } from "@/lib/types";
+
+const mk = (id: string, name: string, extra: Partial<Bot> = {}): Bot => ({ id, name, tagline: name + " tag", persona: name + " persona", color: "#000000", style: "balanced", tier: "default", ...extra });
+const B = [mk("a", "Pragmatist"), mk("b", "Optimist"), mk("c", "Skeptic", { tier: "quick" })];
+const council = (x: Partial<Council> = {}): Council => ({ id: "c1", name: "Life", purpose: "Big choices", member_ids: ["a", "b", "c"], mode: "all", direct: false, ...x });
+
+function fakeLLM(o: { crisis?: boolean; speakers?: string[]; refuse?: string; failOn?: string } = {}) {
+  const calls: StreamArgs[] = [];
+  const llm: LLM = {
+    async stream(a) { calls.push(a); const name = a.system.match(/^You are ([^,]+),/)![1];
+      if (o.failOn === name) { a.onText("partial words"); throw Object.assign(new Error("x"), { name: "AbortError" }); }
+      if (o.refuse === name) return { text: "", refused: true };
+      const t = `${name} says hi`; a.onText(t); return { text: t, refused: false }; },
+    async pick() { return { crisis: !!o.crisis, speakers: o.speakers || [] }; },
+    async summarize() { return { summary: "S", agreements: [], disagreements: [], options: [], nextSteps: [], disclaimer: "" }; },
+  };
+  return { llm, calls };
+}
+function run(extra: Partial<TurnInput> & { llm: LLM }) {
+  const events: ChatEvent[] = []; const saved: Msg[] = []; let spent = 0; let id = 0;
+  const p = runTurn({ action: "send", text: "Should I move?", council: council(), bots: Object.fromEntries(B.map((b) => [b.id, b])), history: [], signal: new AbortController().signal,
+    emit: (e) => events.push(e), save: async (m) => { const s = { ...m, id: ++id }; saved.push(s); return s; }, spend: async () => { spent++; }, ...extra });
+  return { p, events, saved, spent: () => spent };
+}
+
+describe("send", () => {
+  it("everyone replies in order, each sees earlier replies", async () => {
+    const f = fakeLLM(); const r = run({ llm: f.llm }); await r.p;
+    expect(r.saved.map((m) => m.role)).toEqual(["user", "bot", "bot", "bot"]);
+    expect(r.saved.slice(1).map((m) => m.bot_name)).toEqual(["Pragmatist", "Optimist", "Skeptic"]);
+    expect(f.calls[1].prompt).toContain("Pragmatist: Pragmatist says hi");
+    expect(f.calls[0].system).toContain("Pragmatist persona");
+    expect(f.calls[0].system).toContain("Other bots here: Optimist");
+    expect(f.calls[0].system).toContain("Purpose of this chat: Big choices");
+    expect(f.calls[2].tier).toBe("quick");
+    expect(r.spent()).toBe(3);
+  });
+  it("best fit uses the picked bot only", async () => {
+    const f = fakeLLM({ speakers: ["c"] }); const r = run({ llm: f.llm, council: council({ mode: "auto" }) }); await r.p;
+    expect(r.saved.filter((m) => m.role === "bot").map((m) => m.bot_name)).toEqual(["Skeptic"]);
+  });
+  it("best fit ignores ids outside the council", async () => {
+    const f = fakeLLM({ speakers: ["zzz"] }); const r = run({ llm: f.llm, council: council({ mode: "auto" }) }); await r.p;
+    expect(r.saved.filter((m) => m.role === "bot").map((m) => m.bot_name)).toEqual(["Pragmatist"]);
+  });
+  it("'only one bot' mode and @mention", async () => {
+    let f = fakeLLM(); let r = run({ llm: f.llm, who: "b" }); await r.p;
+    expect(r.saved.filter((m) => m.role === "bot").map((m) => m.bot_name)).toEqual(["Optimist"]);
+    f = fakeLLM(); r = run({ llm: f.llm, text: "@skeptic what could go wrong?" }); await r.p;
+    expect(r.saved.filter((m) => m.role === "bot").map((m) => m.bot_name)).toEqual(["Skeptic"]);
+  });
+  it("crisis stops the bots", async () => {
+    const f = fakeLLM({ crisis: true }); const r = run({ llm: f.llm }); await r.p;
+    expect(f.calls.length).toBe(0); expect(r.saved.at(-1)?.data?.alert).toBe(true); expect(r.spent()).toBe(0);
+  });
+  it("a refusal is replaced by a polite line and the others continue", async () => {
+    const f = fakeLLM({ refuse: "Optimist" }); const r = run({ llm: f.llm }); await r.p;
+    expect(r.saved.map((m) => m.content)).toContain("(I'd rather not answer that one.)");
+    expect(r.saved.filter((m) => m.role === "bot").length).toBe(3);
+  });
+  it("stopping keeps the partial reply and rethrows", async () => {
+    const f = fakeLLM({ failOn: "Optimist" }); const r = run({ llm: f.llm });
+    await expect(r.p).rejects.toThrow(); expect(r.saved.at(-1)?.content).toBe("partial words …");
+    expect(r.saved.filter((m) => m.role === "bot").length).toBe(2);
+  });
+  it("hitting the daily limit stops before calling the model", async () => {
+    const f = fakeLLM(); const r = run({ llm: f.llm, spend: async () => { throw Object.assign(new Error("limit"), { code: "limit" }); } });
+    await expect(r.p).rejects.toMatchObject({ code: "limit" }); expect(f.calls.length).toBe(0);
+  });
+  it("empty council reports an error", async () => {
+    const f = fakeLLM(); const r = run({ llm: f.llm, council: council({ member_ids: [] }) }); await r.p;
+    expect(r.events[0]).toMatchObject({ t: "error", code: "no_bots" });
+  });
+});
+
+describe("more and summarize", () => {
+  const hist: Msg[] = [{ role: "user", content: "hi" }, { role: "bot", bot_id: "a", bot_name: "Pragmatist", content: "hello" }];
+  it("keep talking: all bots react to each other", async () => {
+    const f = fakeLLM(); const r = run({ llm: f.llm, action: "more", history: [...hist] }); await r.p;
+    expect(f.calls.length).toBe(3); expect(f.calls[0].prompt).toContain("talk among themselves");
+  });
+  it("keep talking needs a user message first", async () => {
+    const f = fakeLLM(); const r = run({ llm: f.llm, action: "more" }); await r.p; expect(r.events[0]).toMatchObject({ t: "error", code: "empty" });
+  });
+  it("summary is saved with its data", async () => {
+    const f = fakeLLM(); const r = run({ llm: f.llm, action: "summarize", history: [...hist] }); await r.p;
+    expect(r.saved[0]).toMatchObject({ role: "summary", content: "S" });
+  });
+  it("one-on-one prompt has no group-chat wording", () => {
+    expect(botSystem(B[0], council({ direct: true, member_ids: ["a"] }), [B[0]])).toContain("a one-on-one chat");
+  });
+});

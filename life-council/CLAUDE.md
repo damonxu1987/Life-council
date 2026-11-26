@@ -21,27 +21,31 @@ concrete options with trade-offs. The goal is better *thinking*, not a single "c
   - **Storage:** artifact `db`, private per person under `data/users/<id>/`, with one document per bot, council and chat (chats capped at 160 messages). It falls back to localStorage when db is unavailable.
   - Declared capabilities: `sample`, `db`, `user`. To update the live page, edit the file and republish it with publish_files (slug `430830ae-90a3-40ea-b576-c5ba34a0a5d6`).
     If the page gains a capability, declare it first and then publish.
-- **v1 (planned):** the Next.js + Anthropic SDK app described below, for self-hosting, accounts and a database.
-Read `docs/ARCHITECTURE.md` and `docs/DEBATE_PROTOCOL.md` before writing code.
+- **v1 (built): the shareable web app** at the root of `life-council/`. It uses Next.js 15 (App Router), Supabase for sign-in and Postgres with row-level security, and the Anthropic SDK on the server.
+  It has the same features as v0, plus accounts, an invite list (`ALLOWED_EMAILS`) and a per-person daily reply limit (`DAILY_REPLY_LIMIT`). Deployment steps are in `DEPLOY.md`.
+Read `docs/ARCHITECTURE.md` and `docs/DEBATE_PROTOCOL.md` for background.
 
-## Proposed v1 stack (change it here if you change it in code)
-- **TypeScript** everywhere, Node 20+, `pnpm`.
-- **Next.js (App Router)** for the web UI and API routes. Debate turns are streamed to the browser with Server-Sent Events.
-- **Anthropic TypeScript SDK** (`@anthropic-ai/sdk`) for every model call. Do not use OpenAI-compatible shims or raw `fetch`.
-- **Zod** to validate structured outputs and config.
-- **SQLite + Drizzle** to store debate history (local first).
-- **Vitest** for unit tests and **Playwright** for end-to-end tests.
+## v1 layout
+- `src/lib/llm.ts`: the only module that imports `@anthropic-ai/sdk`. Bot tiers map to models: Fast→`MODEL_FAST`, Balanced→`MODEL_MAIN` at effort low, Deep→`MODEL_MAIN` at effort high.
+  Opus/Sonnet calls enable server-side refusal fallbacks. The speaker check and summaries use structured outputs (`messages.parse` + `zodOutputFormat`).
+- `src/lib/council.ts`: turn logic (who speaks, prompts, order) with no I/O. It is unit-tested in `test/council.test.ts` with a fake LLM.
+- `src/app/api/chat/route.ts`: checks auth, the invite list and the daily limit, loads data under RLS, and streams NDJSON events (`msg`, `start`, `delta`, `end`, `error`).
+- `src/components/App.tsx`: the whole client UI. It does CRUD through supabase-js; RLS keeps every row private to its owner.
+- `supabase/schema.sql`: tables `bots`, `councils`, `messages` and `usage`. Usage rows are insert/select only, so the daily limit can't be reset by the user.
+- `src/middleware.ts`: refreshes the session and redirects signed-out users to `/login`.
+
+## Stack
+- TypeScript, Node 20+, npm. Next.js 15 App Router. `@anthropic-ai/sdk`, `@supabase/ssr`, `zod`. Vitest for unit tests.
 
 ## Architecture rules
 - The debate is a **code-controlled workflow**: our orchestrator decides who speaks and when. Agents don't call each other on their own.
   Each turn is one Messages API call made with that member's system prompt and the shared transcript.
-- Council members are **data, not code**. Each one is a Markdown file with YAML frontmatter in `council/members/`.
-  To add a member, add a file. Don't add a new class.
-- The Moderator is a special member (`council/members/moderator.md`). It frames the question, keeps the debate on track, and writes the final synthesis.
-- Keep orchestration (`src/council/`) separate from UI (`src/app/`) and from model access (`src/llm/`). Only `src/llm/` imports the SDK.
+- Bots are **user data**: rows in the `bots` table, created in the UI. The Markdown files in `council/members/` are the original persona drafts and are now only reference material.
+- Keep turn logic (`src/lib/council.ts`) separate from UI (`src/components/`) and from model access (`src/lib/llm.ts`). Only `src/lib/llm.ts` imports the SDK.
+- Every database query runs as the signed-in user, so row-level security protects it. Don't add a service-role key to the app.
 
 ## Claude API conventions
-- Default model: `claude-opus-5-5`. A member's frontmatter may override it (for example `claude-haiku-5-5` for cheap, fast members).
+- Default model: `claude-opus-5-5` (`MODEL_MAIN`). Fast bots and the speaker/safety check use `claude-haiku-5-5` (`MODEL_FAST`).
 - Use adaptive thinking (`thinking: {type: "adaptive"}`) and set `output_config.effort` explicitly
   (the default on Opus 5.5 is `medium`; use `high` for the Moderator's synthesis).
 - Stream every turn (`client.messages.stream(...)` + `.finalMessage()`).
@@ -49,7 +53,7 @@ Read `docs/ARCHITECTURE.md` and `docs/DEBATE_PROTOCOL.md` before writing code.
 - Always check `stop_reason` before reading `content`. Handle `refusal` gracefully: show
   "this member declined to answer" and keep the debate going. Enable server-side `fallbacks`
   (beta `server-side-fallback-2026-07-01`, `fallbacks: "default"`).
-- Prompt caching: put the stable member system prompt first and mark it with `cache_control`. The growing transcript goes after it.
+- Each bot's persona and rules go in `system`; the transcript goes in the user turn. Personas are below the minimum size for prompt caching, so nothing is cached yet.
 - Read `ANTHROPIC_API_KEY` from the environment only. Never commit keys. `.env.example` lists the variables.
 
 ## Safety and product principles
@@ -59,11 +63,11 @@ Read `docs/ARCHITECTURE.md` and `docs/DEBATE_PROTOCOL.md` before writing code.
 - Personas may disagree strongly but must stay respectful and must not manipulate the user.
 - User questions are private. Don't log full transcripts to third-party services.
 
-## Commands (fill these in once the app is scaffolded)
-- `pnpm dev` — run locally
-- `pnpm test` — unit tests
-- `pnpm test:e2e -- --trace off` — Playwright tests
-- `pnpm lint && pnpm typecheck` — run before every commit
+## Commands
+- `npm run dev`: run locally (needs `.env.local`; see `.env.example`)
+- `npm test`: unit tests for the turn logic
+- `npm run typecheck && npm run build`: run before every commit
+- `node web/test/e2e.cjs`: v0 hosted-page tests
 
 ## Workflow
 - Use `/add-council-member` to create a new persona and `/run-debate` to try a debate from the CLI.

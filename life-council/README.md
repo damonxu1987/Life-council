@@ -3,7 +3,7 @@
 Bring a life question to a council of AI agents with different perspectives. Watch them debate,
 then get a balanced synthesis of the options, trade-offs, and next steps.
 
-> **Try it:** https://claude.ai/artifact/9H6ALX7to3N9VrwiMpc4w7 (v0, source in `web/index.html`). Docs: `CLAUDE.md`, `docs/`.
+> **Shareable app:** see `DEPLOY.md` to put it online with sign-in. **Quick demo (no setup):** https://claude.ai/artifact/9H6ALX7to3N9VrwiMpc4w7 (source in `web/`).
 
 ## The default council
 | Member | Lens |

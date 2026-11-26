@@ -1,0 +1,68 @@
+import { supabaseServer } from "@/lib/supabase/server";
+import { anthropicLLM, errorCode } from "@/lib/llm";
+import { runTurn } from "@/lib/council";
+import { isAllowed, dailyLimit } from "@/lib/access";
+import type { Bot, ChatEvent, Council, Msg } from "@/lib/types";
+
+export const runtime = "nodejs";
+export const maxDuration = 300;
+
+const bad = (code: string, message: string, status: number) => Response.json({ code, message }, { status });
+
+export async function POST(req: Request) {
+  const supabase = await supabaseServer();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return bad("signed_out", "Please sign in again.", 401);
+  if (!isAllowed(user.email)) return bad("not_invited", "This account isn't invited to use the app.", 403);
+  if (!process.env.ANTHROPIC_API_KEY) return bad("server_key", "The app's AI key isn't set up yet. Tell the app owner.", 500);
+
+  const body = await req.json().catch(() => null) as { councilId?: string; action?: string; text?: string; who?: string } | null;
+  const action = body?.action === "more" || body?.action === "summarize" ? body.action : "send";
+  if (!body?.councilId) return bad("bad_request", "Missing council.", 400);
+
+  // Row-level security limits every query below to this user's own rows.
+  const { data: council } = await supabase.from("councils").select("*").eq("id", body.councilId).maybeSingle<Council>();
+  if (!council) return bad("not_found", "That council doesn't exist any more.", 404);
+  const { data: botRows } = council.member_ids.length ? await supabase.from("bots").select("*").in("id", council.member_ids) : { data: [] as Bot[] };
+  const bots = Object.fromEntries((botRows as Bot[] || []).map((b) => [b.id, b]));
+  const { data: recent } = await supabase.from("messages").select("*").eq("council_id", council.id).order("id", { ascending: false }).limit(60);
+  const history = ((recent as Msg[]) || []).reverse();
+
+  const since = new Date(Date.now() - 864e5).toISOString();
+  const { count } = await supabase.from("usage").select("id", { count: "exact", head: true }).gte("created_at", since);
+  let used = count ?? 0;
+  const limit = dailyLimit();
+
+  const ctl = new AbortController();
+  req.signal.addEventListener("abort", () => ctl.abort());
+  const enc = new TextEncoder();
+
+  const stream = new ReadableStream({
+    async start(controller) {
+      const emit = (e: ChatEvent) => { try { controller.enqueue(enc.encode(JSON.stringify(e) + "\n")); } catch { /* client went away */ } };
+      try {
+        await runTurn({
+          action, text: body.text, who: body.who, council, bots, history, llm: anthropicLLM(), signal: ctl.signal, emit,
+          save: async (m) => {
+            const { data, error } = await supabase.from("messages").insert({ ...m, council_id: council.id }).select().single<Msg>();
+            if (error || !data) throw new Error("save failed: " + error?.message);
+            return data;
+          },
+          spend: async (kind) => {
+            if (used >= limit) throw Object.assign(new Error("limit"), { code: "limit" });
+            used++; await supabase.from("usage").insert({ kind });
+          },
+        });
+      } catch (e) {
+        const code = (e as { code?: string })?.code;
+        if (code === "limit") emit({ t: "error", code: "limit", message: `You've used today's ${limit} replies. Try again tomorrow.` });
+        else { const er = errorCode(e); if (er.code !== "cancelled") console.error("chat error", e); emit({ t: "error", ...er }); }
+      } finally {
+        await supabase.from("councils").update({ last_message_at: new Date().toISOString() }).eq("id", council.id);
+        controller.close();
+      }
+    },
+    cancel() { ctl.abort(); },
+  });
+  return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" } });
+}

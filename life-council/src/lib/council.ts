@@ -1,0 +1,108 @@
+// Who speaks, what each bot is told, and the order of turns. No I/O here except through the LLM and callbacks.
+import type { LLM } from "./llm";
+import type { Bot, ChatEvent, Council, Msg } from "./types";
+
+const LEN = { brief: "Keep it to 1-3 sentences.", balanced: "Keep it under 90 words.", detailed: "You may go up to 180 words." } as const;
+const MAXTOK = { brief: 1500, balanced: 3000, detailed: 5000 } as const;
+
+export function transcript(history: Msg[], n = 40): string {
+  return history.filter((m) => m.role !== "note").slice(-n).map((m) =>
+    m.role === "user" ? `You (the human): ${m.content}`
+    : m.role === "summary" ? `[Summary posted]: ${m.data?.summary?.summary ?? m.content}`
+    : `${m.bot_name || "A bot"}: ${m.content}`).join("\n\n");
+}
+
+export function botSystem(b: Bot, c: Council, members: Bot[]): string {
+  const others = members.filter((x) => x.id !== b.id);
+  return [
+    `You are ${b.name}, a bot the user designed, chatting in ${c.direct ? "a one-on-one chat" : `a group chat called "${c.name}"`} on Life Council, an app for thinking through life questions.`,
+    c.purpose ? `Purpose of this chat: ${c.purpose}` : "",
+    others.length ? `Other bots here: ${others.map((o) => `${o.name} (${o.tagline || "no tagline"})`).join("; ")}.` : "",
+    `\nYOUR PERSONALITY AND INSTRUCTIONS, written by the user:\n${b.persona}`,
+    `\nRules: stay in character as ${b.name}. Speak only for yourself, never write lines for the user or other bots, and don't start with your name. Plain conversational text, no markdown headings. ${others.length ? "React to other bots by name when it helps, and disagree when you really do. " : ""}Don't flatter. For medical, legal, financial or mental-health questions, suggest a qualified professional. ${LEN[b.style] ?? LEN.balanced}`,
+  ].filter(Boolean).join("\n");
+}
+
+export const pickPrompt = (members: Bot[], history: Msg[], text: string) =>
+  `A person wrote this message in a group chat with advisor bots. Decide two things.
+crisis: true only if the message suggests risk of self-harm, suicide, abuse or immediate danger.
+speakers: the ids of the 1-2 bots best placed to answer, chosen from: ${members.map((b) => `${b.id} = ${b.name} (${b.tagline || b.persona.slice(0, 80)})`).join("; ")}.
+
+RECENT CHAT:
+${transcript(history, 6) || "(empty)"}
+
+NEW MESSAGE:
+${text}`;
+
+export const summaryPrompt = (history: Msg[]) =>
+  `You are a neutral moderator. Summarize this conversation between a person and their advisor bots, fairly, for the person.
+Give 2-3 sentences of summary, where they agree, where they disagree (naming who), 0-4 options with pros, cons and when each is best (only if a decision is being discussed), up to 3 small next steps, and a one-line disclaimer if a professional should be consulted (else an empty string).
+
+CONVERSATION:
+${transcript(history, 60)}`;
+
+export interface TurnInput {
+  action: "send" | "more" | "summarize";
+  text?: string; who?: string;
+  council: Council; bots: Record<string, Bot>; history: Msg[];
+  llm: LLM; signal: AbortSignal;
+  emit: (e: ChatEvent) => void;
+  save: (m: Msg) => Promise<Msg>;
+  spend: (kind: string) => Promise<void>;
+}
+
+async function botTurn(b: Bot, task: string, i: TurnInput, members: Bot[]) {
+  if (i.signal.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
+  await i.spend("reply");
+  i.emit({ t: "start", botId: b.id, name: b.name });
+  let partial = "";
+  try {
+    const r = await i.llm.stream({
+      system: botSystem(b, i.council, members), tier: b.tier, maxTokens: MAXTOK[b.style] ?? 3000, signal: i.signal,
+      prompt: `CONVERSATION SO FAR (oldest first):\n${transcript(i.history) || "(empty)"}\n\n${task}`,
+      onText: (d) => { partial += d; i.emit({ t: "delta", text: d }); },
+    });
+    const content = r.refused ? "(I'd rather not answer that one.)" : r.text || "(No reply)";
+    const saved = await i.save({ role: "bot", bot_id: b.id, bot_name: b.name, content });
+    i.history.push(saved); i.emit({ t: "end", msg: saved });
+  } catch (e) {
+    if (partial.trim()) { const saved = await i.save({ role: "bot", bot_id: b.id, bot_name: b.name, content: partial.trim() + " …" }); i.history.push(saved); i.emit({ t: "end", msg: saved }); }
+    throw e;
+  }
+}
+
+export async function runTurn(i: TurnInput): Promise<void> {
+  const members = i.council.member_ids.map((id) => i.bots[id]).filter(Boolean);
+  if (!members.length) { i.emit({ t: "error", code: "no_bots", message: "This council has no bots. Use Edit to seat some." }); return; }
+
+  if (i.action === "summarize") {
+    if (!i.history.some((m) => m.role === "bot")) { i.emit({ t: "error", code: "empty", message: "Nothing to summarize yet." }); return; }
+    await i.spend("summary");
+    const s = await i.llm.summarize(summaryPrompt(i.history), i.signal);
+    const saved = await i.save({ role: "summary", content: s.summary, data: { summary: s } });
+    i.emit({ t: "msg", msg: saved }); return;
+  }
+
+  if (i.action === "more") {
+    if (!i.history.some((m) => m.role === "user")) { i.emit({ t: "error", code: "empty", message: "Send a message first, then let them keep talking." }); return; }
+    if (i.council.direct) { await botTurn(members[0], `Continue the conversation as ${members[0].name}: add a further thought, a question for the human, or a different angle.`, i, members); return; }
+    for (const b of members) await botTurn(b, "The human is letting the bots talk among themselves. Respond to what the OTHER bots just said: build on it, push back, or change your mind, addressing them by name. Don't repeat yourself.", i, members);
+    return;
+  }
+
+  const text = (i.text || "").trim().slice(0, 4000);
+  if (!text) return;
+  const u = await i.save({ role: "user", content: text });
+  i.history.push(u); i.emit({ t: "msg", msg: u });
+  const p = await i.llm.pick(pickPrompt(members, i.history.slice(0, -1), text), i.signal).catch((e) => { if (i.signal.aborted) throw e; return { crisis: false, speakers: [] as string[] }; });
+  if (p.crisis) { const n = await i.save({ role: "note", content: "crisis", data: { alert: true } }); i.emit({ t: "msg", msg: n }); return; }
+  const low = text.toLowerCase();
+  const named = members.filter((b) => low.includes("@" + b.name.toLowerCase()));
+  const mode = i.who || i.council.mode || "all";
+  const picked = p.speakers.map((id) => i.bots[id]).filter((b) => b && i.council.member_ids.includes(b.id));
+  const who = named.length ? named
+    : i.bots[mode] && i.council.member_ids.includes(mode) ? [i.bots[mode]]
+    : i.council.direct || mode === "all" ? members
+    : picked.length ? picked.slice(0, 2) : [members[0]];
+  for (const b of who) await botTurn(b, `Now write ${b.name}'s reply to the human's latest message${who.length > 1 ? ", taking into account what the others already said" : ""}.`, i, members);
+}
