@@ -1,6 +1,5 @@
-// The only module that talks to the Anthropic API. The key stays on the server.
-import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+// The only module that talks to the AI provider (Google Gemini). The key stays on the server.
+import { ApiError, GoogleGenAI, ThinkingLevel, type GenerateContentConfig } from "@google/genai";
 import { z } from "zod/v4";
 import type { Summary, Tier } from "./types";
 
@@ -11,15 +10,16 @@ export interface LLM {
   summarize(prompt: string, signal: AbortSignal): Promise<Summary>;
 }
 
-const MAIN = () => process.env.MODEL_MAIN || "claude-opus-5-5";
-const FAST = () => process.env.MODEL_FAST || "claude-haiku-5-5";
-// Fast bots run on the fast model; Balanced and Deep run on the main model at low / high effort.
+// GEMINI_MODEL answers Balanced and Deep bots and writes summaries.
+// GEMINI_MODEL_FAST answers Fast bots and runs the quick safety/speaker check.
+const MAIN = () => process.env.GEMINI_MODEL || "gemini-3.8-flash";
+const FAST = () => process.env.GEMINI_MODEL_FAST || MAIN();
 const route = (tier: Tier) =>
-  tier === "quick" ? { model: FAST(), effort: "low" as const }
-  : tier === "complex" ? { model: MAIN(), effort: "high" as const }
-  : { model: MAIN(), effort: "low" as const };
-// Server-side refusal fallbacks exist for the Opus / Sonnet / Fable lines, not for Haiku.
-const hasFallback = (model: string) => /^claude-(opus|sonnet|fable)/.test(model);
+  tier === "quick" ? { model: FAST(), level: ThinkingLevel.MINIMAL }
+  : tier === "complex" ? { model: MAIN(), level: ThinkingLevel.HIGH }
+  : { model: MAIN(), level: ThinkingLevel.LOW };
+
+const BLOCKED = new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"]);
 
 const PickSchema = z.object({ crisis: z.boolean(), speakers: z.array(z.string()) });
 const SummarySchema = z.object({
@@ -28,52 +28,65 @@ const SummarySchema = z.object({
   nextSteps: z.array(z.string()), disclaimer: z.string(),
 });
 
-export function anthropicLLM(): LLM {
-  const client = new Anthropic();
+// Some models don't accept every thinking level. If the request is rejected for that, retry once without it.
+async function withThinkingFallback<T>(cfg: GenerateContentConfig, run: (c: GenerateContentConfig) => Promise<T>): Promise<T> {
+  try { return await run(cfg); }
+  catch (e) {
+    if (e instanceof ApiError && e.status === 400 && cfg.thinkingConfig && /thinking/i.test(e.message)) {
+      const { thinkingConfig: _drop, ...rest } = cfg; return run(rest);
+    }
+    throw e;
+  }
+}
+
+export function geminiLLM(): LLM {
+  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, ...(process.env.GEMINI_BASE_URL ? { httpOptions: { baseUrl: process.env.GEMINI_BASE_URL } } : {}) });
+
+  async function json<T>(model: string, level: ThinkingLevel, prompt: string, schema: z.ZodType<T>, maxTokens: number, signal: AbortSignal): Promise<T | null> {
+    const cfg: GenerateContentConfig = {
+      abortSignal: signal, maxOutputTokens: maxTokens, thinkingConfig: { thinkingLevel: level },
+      responseMimeType: "application/json", responseJsonSchema: z.toJSONSchema(schema),
+    };
+    const r = await withThinkingFallback(cfg, (c) => ai.models.generateContent({ model, contents: prompt, config: c }));
+    if (r.promptFeedback?.blockReason || BLOCKED.has(String(r.candidates?.[0]?.finishReason))) return null;
+    try { const p = schema.safeParse(JSON.parse(r.text || "")); return p.success ? p.data : null; } catch { return null; }
+  }
+
   return {
     async stream({ system, prompt, tier, maxTokens, signal, onText }) {
-      const { model, effort } = route(tier);
-      const stream = client.beta.messages.stream({
-        model, max_tokens: maxTokens, system,
-        output_config: { effort },
-        messages: [{ role: "user", content: prompt }],
-        ...(hasFallback(model) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
-      }, { signal });
-      let text = "";
-      for await (const ev of stream) {
-        if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") { text += ev.delta.text; onText(ev.delta.text); }
+      const { model, level } = route(tier);
+      const cfg: GenerateContentConfig = { abortSignal: signal, systemInstruction: system, maxOutputTokens: maxTokens, thinkingConfig: { thinkingLevel: level } };
+      let text = ""; let refused = false;
+      const stream = await withThinkingFallback(cfg, (c) => ai.models.generateContentStream({ model, contents: prompt, config: c }));
+      for await (const chunk of stream) {
+        if (chunk.promptFeedback?.blockReason || BLOCKED.has(String(chunk.candidates?.[0]?.finishReason))) refused = true;
+        const t = chunk.text;
+        if (t) { text += t; onText(t); }
       }
-      const final = await stream.finalMessage();
-      return { text: text.trim(), refused: final.stop_reason === "refusal" };
+      return { text: text.trim(), refused: refused && !text.trim() };
     },
     async pick(prompt, signal) {
-      const r = await client.messages.parse({
-        model: FAST(), max_tokens: 1024,
-        messages: [{ role: "user", content: prompt }],
-        output_config: { format: zodOutputFormat(PickSchema) },
-      }, { signal });
-      if (r.stop_reason === "refusal" || !r.parsed_output) return { crisis: false, speakers: [] };
-      return r.parsed_output;
+      return (await json(FAST(), ThinkingLevel.MINIMAL, prompt, PickSchema, 1024, signal)) ?? { crisis: false, speakers: [] };
     },
     async summarize(prompt, signal) {
-      const r = await client.messages.parse({
-        model: MAIN(), max_tokens: 16000,
-        output_config: { effort: "high", format: zodOutputFormat(SummarySchema) },
-        messages: [{ role: "user", content: prompt }],
-      }, { signal });
-      if (r.stop_reason === "refusal" || !r.parsed_output) throw Object.assign(new Error("No summary"), { code: "refused" });
-      return r.parsed_output;
+      const s = await json(MAIN(), ThinkingLevel.HIGH, prompt, SummarySchema, 16000, signal);
+      if (!s) throw Object.assign(new Error("No summary"), { code: "refused" });
+      return s;
     },
   };
 }
 
 // Maps SDK errors to short codes the browser understands.
 export function errorCode(e: unknown): { code: string; message: string } {
-  if ((e as { name?: string })?.name === "AbortError" || e instanceof Anthropic.APIUserAbortError) return { code: "cancelled", message: "Stopped." };
-  if (e instanceof Anthropic.AuthenticationError) return { code: "server_key", message: "The app's AI key is missing or invalid. Tell the app owner." };
-  if (e instanceof Anthropic.RateLimitError) return { code: "busy", message: "The AI service is busy right now. Try again in a minute." };
-  if (e instanceof Anthropic.BadRequestError) return { code: "bad_request", message: "The AI service rejected the request. Try clearing the chat." };
-  if (e instanceof Anthropic.APIError) return { code: "upstream", message: "The AI service had a problem. Try again." };
-  if ((e as { code?: string })?.code === "refused") return { code: "refused", message: "Claude declined to write this one." };
+  const name = (e as { name?: string })?.name;
+  if (name === "AbortError" || (e as { code?: string })?.code === "cancelled") return { code: "cancelled", message: "Stopped." };
+  if ((e as { code?: string })?.code === "refused") return { code: "refused", message: "The AI declined to write this one." };
+  if (e instanceof ApiError) {
+    if (e.status === 401 || e.status === 403 || /api key/i.test(e.message)) return { code: "server_key", message: "The app's AI key is missing or invalid. Tell the app owner." };
+    if (e.status === 429) return { code: "busy", message: "The AI service is busy or out of quota right now. Try again in a minute." };
+    if (e.status === 404) return { code: "model", message: "The AI model setting is wrong. Tell the app owner (GEMINI_MODEL)." };
+    if (e.status === 400) return { code: "bad_request", message: "The AI service rejected the request. Try clearing the chat." };
+    return { code: "upstream", message: "The AI service had a problem. Try again." };
+  }
   return { code: "unknown", message: "Something went wrong. Try again." };
 }

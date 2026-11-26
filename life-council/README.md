@@ -17,7 +17,7 @@ then get a balanced synthesis of the options, trade-offs, and next steps.
 
 ## Getting started (once code exists)
 ```bash
-cp .env.example .env   # add your ANTHROPIC_API_KEY
+cp .env.example .env   # add your GEMINI_API_KEY and Supabase keys
 pnpm install
 pnpm dev
 ```

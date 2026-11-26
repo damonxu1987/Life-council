@@ -1,5 +1,5 @@
 import { supabaseServer } from "@/lib/supabase/server";
-import { anthropicLLM, errorCode } from "@/lib/llm";
+import { geminiLLM, errorCode } from "@/lib/llm";
 import { runTurn } from "@/lib/council";
 import { isAllowed, dailyLimit } from "@/lib/access";
 import type { Bot, ChatEvent, Council, Msg } from "@/lib/types";
@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return bad("signed_out", "Please sign in again.", 401);
   if (!isAllowed(user.email)) return bad("not_invited", "This account isn't invited to use the app.", 403);
-  if (!process.env.ANTHROPIC_API_KEY) return bad("server_key", "The app's AI key isn't set up yet. Tell the app owner.", 500);
+  if (!process.env.GEMINI_API_KEY) return bad("server_key", "The app's AI key isn't set up yet. Tell the app owner.", 500);
 
   const body = await req.json().catch(() => null) as { councilId?: string; action?: string; text?: string; who?: string } | null;
   const action = body?.action === "more" || body?.action === "summarize" ? body.action : "send";
@@ -42,7 +42,7 @@ export async function POST(req: Request) {
       const emit = (e: ChatEvent) => { try { controller.enqueue(enc.encode(JSON.stringify(e) + "\n")); } catch { /* client went away */ } };
       try {
         await runTurn({
-          action, text: body.text, who: body.who, council, bots, history, llm: anthropicLLM(), signal: ctl.signal, emit,
+          action, text: body.text, who: body.who, council, bots, history, llm: geminiLLM(), signal: ctl.signal, emit,
           save: async (m) => {
             const { data, error } = await supabase.from("messages").insert({ ...m, council_id: council.id }).select().single<Msg>();
             if (error || !data) throw new Error("save failed: " + error?.message);

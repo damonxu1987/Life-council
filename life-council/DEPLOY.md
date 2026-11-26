@@ -1,6 +1,6 @@
 # Put Life Council online
 
-About 20 minutes. You need three free accounts: **Supabase** (sign-in and database), **Vercel** (hosting) and **Anthropic** (the AI, pay-as-you-go).
+About 20 minutes. You need three free accounts: **Supabase** (sign-in and database), **Vercel** (hosting) and **Google AI Studio** (the Gemini AI key).
 
 ## 1. Supabase: database and sign-in
 1. Go to https://supabase.com → **New project**. Pick a name and region, and save the database password somewhere.
@@ -10,9 +10,9 @@ About 20 minutes. You need three free accounts: **Supabase** (sign-in and databa
    - **anon public** key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 4. Optional, for "Continue with Google": go to **Authentication → Providers → Google** and follow Supabase's steps.
 
-## 2. Anthropic: the AI key
-1. Go to https://console.anthropic.com, add billing, and create an **API key** → `ANTHROPIC_API_KEY`.
-2. Recommended: set a monthly **spend limit** under **Billing → Limits**.
+## 2. Google Gemini: the AI key
+1. Go to https://aistudio.google.com/apikey and create an API key → `GEMINI_API_KEY`.
+2. Free tier: good for trying it out, but Google may use free-tier content to improve its products, and limits are low. For private conversations or more people, turn on billing for the key's Google Cloud project (paid tier), and set a budget alert in Google Cloud Billing.
 
 ## 3. Vercel: hosting
 1. Go to https://vercel.com → **Add New → Project** and import this GitHub repository. Pick the branch the app is on.
@@ -21,7 +21,8 @@ About 20 minutes. You need three free accounts: **Supabase** (sign-in and databa
 
 | Name | Value |
 |---|---|
-| `ANTHROPIC_API_KEY` | your Anthropic key |
+| `GEMINI_API_KEY` | your Gemini key |
+| `GEMINI_MODEL` | optional, default `gemini-3.8-flash` |
 | `NEXT_PUBLIC_SUPABASE_URL` | from step 1 |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | from step 1 |
 | `ALLOWED_EMAILS` | e.g. `me@x.com,friend@y.com`, or leave empty to let anyone sign in |
@@ -39,7 +40,7 @@ In Supabase, go to **Authentication → URL Configuration**:
 Send people the link. They sign in with their email, get their own private bots and councils, and nobody sees anyone else's chats.
 
 ### Good to know
-- **Costs:** every bot reply is billed to your Anthropic key. A 5-bot council costs about 5 replies per message. `DAILY_REPLY_LIMIT` and `ALLOWED_EMAILS` keep this under control, and so does the spend limit from step 2.
+- **Costs:** every bot reply uses your Gemini key. A 5-bot council costs about 5 replies per message. `DAILY_REPLY_LIMIT` and `ALLOWED_EMAILS` keep this under control, and so does the budget alert from step 2.
 - **Sign-in emails:** Supabase's built-in email service only sends a few emails per hour. For more than a handful of people, add your own email provider under **Authentication → Emails → SMTP settings** (Resend, Postmark and SendGrid all have free tiers), or turn on Google sign-in.
-- **Models:** `MODEL_MAIN` (default `claude-opus-5-5`) answers Balanced and Deep bots and writes summaries. `MODEL_FAST` (default `claude-haiku-5-5`) answers Fast bots and runs the quick safety check.
+- **Models:** `GEMINI_MODEL` (default `gemini-3.8-flash`) answers Balanced and Deep bots (at low and high thinking) and writes summaries. `GEMINI_MODEL_FAST` (defaults to the same) answers Fast bots and runs the quick safety check. If replies fail with "The AI model setting is wrong", pick a model name from https://ai.google.dev/gemini-api/docs/models and update `GEMINI_MODEL`.
 - **Run it on your own computer:** `cp .env.example .env.local`, fill it in, add `http://localhost:3000/auth/callback` to Supabase's redirect URLs, then `npm install && npm run dev`.
