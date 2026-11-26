@@ -37,6 +37,9 @@ create table if not exists public.messages (
   created_at timestamptz not null default now()
 );
 create index if not exists messages_council_idx on public.messages (council_id, id);
+create index if not exists messages_user_idx on public.messages (user_id);
+create index if not exists bots_user_idx on public.bots (user_id);
+create index if not exists councils_user_idx on public.councils (user_id);
 
 -- Usage log for the daily limit. People can read and add their own rows but never change or delete them.
 create table if not exists public.usage (
@@ -53,12 +56,12 @@ alter table public.messages enable row level security;
 alter table public.usage enable row level security;
 
 drop policy if exists "own bots" on public.bots;
-create policy "own bots" on public.bots for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "own bots" on public.bots for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 drop policy if exists "own councils" on public.councils;
-create policy "own councils" on public.councils for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "own councils" on public.councils for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 drop policy if exists "own messages" on public.messages;
-create policy "own messages" on public.messages for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "own messages" on public.messages for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 drop policy if exists "read own usage" on public.usage;
-create policy "read own usage" on public.usage for select using (user_id = auth.uid());
+create policy "read own usage" on public.usage for select to authenticated using (user_id = (select auth.uid()));
 drop policy if exists "add own usage" on public.usage;
-create policy "add own usage" on public.usage for insert with check (user_id = auth.uid());
+create policy "add own usage" on public.usage for insert to authenticated with check (user_id = (select auth.uid()));
