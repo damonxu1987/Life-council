@@ -12,7 +12,9 @@ concrete options with trade-offs. The goal is better *thinking*, not a single "c
   (https://claude.ai/artifact/9H6ALX7to3N9VrwiMpc4w7). It calls Claude through the artifact `sample`
   capability on the viewer's own Claude account, so it needs no API key or server.
   - Users **create their own bots**: name, tagline, personality and instructions, seat colour, reply length, and thinking tier (quick/default/complex). There are 7 editable templates.
-  - Users **form councils** from their bots, or chat one-on-one with a single bot.
+  - Users **form any number of councils** from their bots (sidebar "New council"), or chat one-on-one with a single bot.
+  - Chat-app layout: a sidebar (councils, bots), a centred conversation, and one composer with a "who replies" picker (everyone, best fit, or one bot), Keep talking, Summarize, and Send/Stop.
+  - Errors appear in the chat with their reason. If `sample` is unavailable in the view, a banner explains how to open the page so chat works.
   - **Free chat:** everyone replies in turn, the most relevant bot replies, or `@Name` targets one bot.
     "Let them keep talking" runs a round where the bots react to each other, and "Summarize" asks a neutral moderator for a structured summary.
   - Every user message first goes through a quick check that picks the speakers and looks for signs of crisis. On a crisis it shows helpline resources and no bot replies.
