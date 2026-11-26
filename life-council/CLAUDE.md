@@ -23,6 +23,8 @@ concrete options with trade-offs. The goal is better *thinking*, not a single "c
     If the page gains a capability, declare it first and then publish.
 - **v1 (built): the shareable web app** at the root of `life-council/`. It uses Next.js 15 (App Router), Supabase for sign-in and Postgres with row-level security, and Google Gemini (`@google/genai`) on the server.
   It has the same features as v0, plus accounts, an invite list (`ALLOWED_EMAILS`) and a per-person daily reply limit (`DAILY_REPLY_LIMIT`). Deployment steps are in `DEPLOY.md`.
+- **v1 live:** https://life-council.vercel.app. It runs on Vercel project `life-council` (team `chatgpt-eccf`, region sin1, root `life-council`, deployed from branch `claude/multi-agent-debate-app-8i5v0v`)
+  and Supabase project `life-council` (ref `wjfbwgfzycacvxbnwfpj`, ap-southeast-1). The schema is applied as migration `life_council_schema`.
 Read `docs/ARCHITECTURE.md` and `docs/DEBATE_PROTOCOL.md` for background.
 
 ## v1 layout
