@@ -10,10 +10,15 @@ concrete options with trade-offs. The goal is better *thinking*, not a single "c
 ## Status
 - **v0 (live): `web/index.html`**, a single-file web app published as a claude.ai artifact
   (https://claude.ai/artifact/9H6ALX7to3N9VrwiMpc4w7). It calls Claude through the artifact `sample`
-  capability on the viewer's own Claude account, so it needs no API key or server. It follows
-  `docs/DEBATE_PROTOCOL.md`: safety check, framing, parallel openings, rebuttal rounds, closings and synthesis.
-  Past sessions and custom advisors are kept in localStorage.
-  To update the live page, edit the file and republish it with the artifacts tools (publish_files, slug `430830ae-90a3-40ea-b576-c5ba34a0a5d6`).
+  capability on the viewer's own Claude account, so it needs no API key or server.
+  - Users **create their own bots**: name, tagline, personality and instructions, seat colour, reply length, and thinking tier (quick/default/complex). There are 7 editable templates.
+  - Users **form councils** from their bots, or chat one-on-one with a single bot.
+  - **Free chat:** everyone replies in turn, the most relevant bot replies, or `@Name` targets one bot.
+    "Let them keep talking" runs a round where the bots react to each other, and "Summarize" asks a neutral moderator for a structured summary.
+  - Every user message first goes through a quick check that picks the speakers and looks for signs of crisis. On a crisis it shows helpline resources and no bot replies.
+  - **Storage:** artifact `db`, private per person under `data/users/<id>/`, with one document per bot, council and chat (chats capped at 160 messages). It falls back to localStorage when db is unavailable.
+  - Declared capabilities: `sample`, `db`, `user`. To update the live page, edit the file and republish it with publish_files (slug `430830ae-90a3-40ea-b576-c5ba34a0a5d6`).
+    If the page gains a capability, declare it first and then publish.
 - **v1 (planned):** the Next.js + Anthropic SDK app described below, for self-hosting, accounts and a database.
 Read `docs/ARCHITECTURE.md` and `docs/DEBATE_PROTOCOL.md` before writing code.
 

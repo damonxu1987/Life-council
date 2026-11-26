@@ -7,240 +7,330 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE everyday, thoughtful: a place to think a decision through
-   IDEA a council chamber: a round table, seats for each voice, a clerk's record of the session
-   PICTURE the round table seen from above; the member speaking lights up, the phase sits at its centre
-   COLOUR deep teal chamber, sand table, coral accent; each member has a seat colour
-   TYPE Fraunces 600 for titles + Inter for text
-   LAYOUT laptop: form left, table right, record below; phone: title, table, form, record */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101618);--ink:light-dark(#14201f,#e9efee);--mut:light-dark(#5a6866,#9fb0ad);--line:light-dark(#dfe6e4,#26312f);--panel:light-dark(#f4f7f6,#162022);--teal:#0e4f5c;--sand:light-dark(#e9dcc5,#3a3328);--coral:#ff5a43}
+/* VOICE everyday, warm: a private chamber where your own advisors talk with you and each other
+   IDEA a council chamber: you seat the bots you made at a round table and the clerk keeps the record
+   PICTURE the round table band over each chat; the bot speaking lights up
+   COLOUR deep teal chamber, sand table, coral accent for you; each bot has its own seat colour
+   TYPE Fraunces 600 for names and titles + Inter for text
+   LAYOUT laptop: councils and bots on the left, the room on the right; phone: one pane at a time */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101618);--ink:light-dark(#14201f,#e9efee);--mut:light-dark(#5a6866,#9fb0ad);--line:light-dark(#dfe6e4,#26312f);--panel:light-dark(#f3f6f5,#162022);--teal:#0e4f5c;--coral:#ff5a43;--you:light-dark(#ffe3dd,#3a1f1a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.05;letter-spacing:-.02em;margin:0}
-.band{padding:clamp(20px,3vw,40px) max(5vw,16px)}
-.wrap{max-width:1240px;margin:0 auto}
-header{background:var(--teal);color:#fff}
-header h1{font-size:clamp(32px,4vw,46px)}
-header p{margin:6px 0 0;color:#cfe5e8;max-width:62ch}
-.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(20px,3vw,40px);align-items:stretch}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
-label{display:block;font-weight:600;font-size:14px;margin:0 0 6px}
-textarea,input[type=text],select{width:100%;font:16px/1.4 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid color-mix(in srgb,var(--ink) 25%,transparent);border-radius:10px;padding:10px 12px}
-textarea{resize:vertical;min-height:96px}
-textarea:focus,input:focus,select:focus,button:focus-visible{outline:3px solid color-mix(in srgb,var(--coral) 60%,transparent);outline-offset:2px}
-.field{margin-bottom:16px}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:500 15px Inter,sans-serif;cursor:pointer}
-.chip .dot{width:12px;height:12px;border-radius:50%}
-.chip[aria-pressed=false]{opacity:.5}
-.chip[aria-pressed=false] .dot{background:transparent!important;border:2px solid var(--mut)}
-.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
-.row>*{flex:1 1 140px}
-button.go{min-height:48px;border:0;border-radius:12px;background:var(--coral);color:#1a0c08;font:600 16px Inter,sans-serif;padding:0 22px;cursor:pointer}
-button.go:disabled{opacity:.5;cursor:default}
-button.ghost{min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:500 15px Inter,sans-serif;padding:0 16px;cursor:pointer}
-.note{font-size:14px;color:var(--mut);margin:10px 0 0}
-.fig{position:relative;min-height:380px;background:var(--teal);border-radius:14px;overflow:hidden}
-.fig>svg{position:absolute;inset:0;width:100%;height:100%}
-.fig text{font-family:Inter,sans-serif}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.1;letter-spacing:-.02em;margin:0}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--coral) 65%,transparent);outline-offset:2px}
+.app{display:grid;grid-template-rows:auto minmax(0,1fr);height:100%}
+header{background:var(--teal);color:#fff;display:flex;align-items:center;gap:12px;padding:10px max(2vw,16px)}
+header h1{font-size:26px}
+header p{margin:0;color:#cfe5e8;font-size:14px;flex:1}
+.main{display:grid;grid-template-columns:300px minmax(0,1fr);min-height:0}
+.side{border-right:1px solid var(--line);background:var(--panel);overflow:auto;padding:16px}
+.side h2{font-size:20px;display:flex;align-items:center;justify-content:space-between;margin:6px 0 10px}
+.list{display:grid;gap:4px;margin-bottom:22px}
+.item{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 8px;border-radius:12px;border:0;background:transparent;text-align:left;width:100%}
+.item:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.item.on{background:var(--bg);box-shadow:0 0 0 1px var(--line)}
+.item small{display:block;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item>span:last-child{flex:1;min-width:0}
+.av{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;font:600 15px Fraunces,serif}
+.stackav{display:flex;flex:none}.stackav .av{width:26px;height:26px;font-size:12px;margin-right:-8px;border:2px solid var(--panel)}
+.plus{min-height:36px;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:0 12px;font-size:14px;font-weight:600}
+.room{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
+.band{background:var(--teal)}
+.tbl{position:relative;height:92px}
+.band svg{position:absolute;inset:0;width:100%;height:100%}
+.band svg text{font-family:Inter,sans-serif}
+.rbar{padding:12px max(3vw,16px) 0;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.rbar>div{display:flex;gap:10px;align-items:flex-start}
+.rbar h2{color:#fff;font-size:22px}
+.rbar small{display:block;color:#cfe5e8;font:14px Inter,sans-serif;max-width:40ch}
+.tb{min-height:36px;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.18);color:#fff;border-radius:10px;padding:0 12px;font-size:14px;font-weight:500}
+.back{display:none}
 @keyframes pulse{0%{r:var(--r0);opacity:.9}100%{r:var(--r1);opacity:0}}
 .ring{animation:pulse 1.4s ease-out infinite}
 @media(prefers-reduced-motion:reduce){.ring{animation:none;opacity:.6}}
-.record{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
-.record h2{font-size:30px;margin-bottom:12px}
-.phase{font:600 15px Inter,sans-serif;color:var(--mut);margin:22px 0 8px}
-.turn{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line)}
-.av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff;font:600 16px Fraunces,serif}
-.who{font-weight:600}
-.who small{font-weight:400;color:var(--mut);margin-left:6px}
-.say{white-space:pre-wrap;margin-top:2px}
+.log{overflow:auto;padding:18px max(3vw,16px);display:flex;flex-direction:column;gap:14px}
+.msg{display:grid;grid-template-columns:36px minmax(0,1fr);gap:10px;max-width:760px}
+.who{font-weight:600;font-size:15px}
+.say{white-space:pre-wrap;overflow-wrap:anywhere}
 .say.wait{color:var(--mut);font-style:italic}
-.conf{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:14px;color:var(--mut)}
-.bar{flex:0 0 120px;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
-.bar i{display:block;height:100%}
-.syn{position:sticky;top:16px}
-.syn h3{font-size:22px;margin:18px 0 8px}
-.syn ul{margin:0;padding-left:20px}
-.opt{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0;background:var(--bg)}
-.opt b{display:block;margin-bottom:4px}
-.pc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;font-size:15px}
-.pc ul{padding-left:18px}
-.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:12px;background:color-mix(in srgb,var(--coral) 18%,transparent);color:var(--ink)}
-.alert{border-radius:14px;padding:18px;background:color-mix(in srgb,var(--coral) 14%,var(--bg));border:1px solid var(--coral)}
-.hist{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.add{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:8px;margin-top:10px}
-details summary{cursor:pointer;font-weight:600;font-size:14px;min-height:32px}
-@media(max-width:900px){.record{grid-template-columns:minmax(0,1fr)}.syn{position:static}}
-@media(max-width:720px){.top{grid-template-columns:minmax(0,1fr)}.fig{order:-1;min-height:320px}.add{grid-template-columns:minmax(0,1fr)}.pc{grid-template-columns:minmax(0,1fr)}}
+.me{align-self:flex-end;max-width:min(640px,88%);background:var(--you);padding:10px 14px;border-radius:16px 16px 4px 16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.note{align-self:center;max-width:620px;text-align:center;color:var(--mut);font-size:14px}
+.alert{align-self:stretch;border:1px solid var(--coral);border-radius:14px;padding:14px 16px;background:color-mix(in srgb,var(--coral) 10%,var(--bg))}
+.card{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--panel);max-width:760px}
+.card h3{font-size:20px;margin:12px 0 6px}
+.card ul{margin:0;padding-left:20px}
+.opt{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;background:var(--bg)}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:12px;background:color-mix(in srgb,var(--coral) 18%,transparent)}
+.comp{border-top:1px solid var(--line);padding:10px max(3vw,16px) 14px;display:grid;gap:8px}
+.mentions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.mention{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 10px 0 4px;border-radius:18px;border:1px solid var(--line);background:var(--bg);font-size:14px}
+.mention .av{width:26px;height:26px;font-size:12px}
+.crow{display:flex;gap:8px;align-items:flex-end}
+.crow textarea{flex:1;min-height:48px;max-height:180px;resize:none;border:1px solid color-mix(in srgb,var(--ink) 25%,transparent);border-radius:14px;padding:12px 14px;background:var(--bg);font-size:16px}
+.go{min-height:48px;border:0;border-radius:12px;background:var(--coral);color:#1a0c08;font-weight:600;padding:0 18px}
+.go:disabled,.ghost:disabled{opacity:.5;cursor:default}
+.ghost{min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;font-size:14px;font-weight:500}
+.tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tools select{min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 8px;font-size:14px}
+.status{font-size:13px;color:var(--mut);margin-left:auto}
+.empty{max-width:640px;margin:auto;padding:24px;text-align:left}
+.empty h2{font-size:34px;margin-bottom:8px}
+.starters{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.overlay{position:fixed;inset:0;background:rgba(5,20,24,.55);display:grid;place-items:center;padding:16px;z-index:10}
+.sheet{background:var(--bg);border-radius:18px;width:min(560px,100%);max-height:100%;overflow:auto;padding:20px}
+.sheet h2{font-size:26px;margin-bottom:14px}
+.f{margin-bottom:14px}
+.f label,.lab{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
+.f input[type=text],.f textarea,.f select{width:100%;border:1px solid color-mix(in srgb,var(--ink) 25%,transparent);border-radius:10px;padding:10px 12px;background:var(--bg);font-size:16px}
+.f textarea{min-height:120px;resize:vertical}
+.hint{font-size:13px;color:var(--mut);margin-top:4px}
+.sw{display:flex;gap:8px;flex-wrap:wrap}
+.sw button{width:34px;height:34px;border-radius:50%;border:3px solid transparent}
+.sw button[aria-pressed=true]{border-color:var(--ink)}
+.picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.pick{display:flex;gap:8px;align-items:center;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:4px 10px;font-size:15px}
+.pick input{width:18px;height:18px}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:8px}
+.row .left{margin-right:auto}
+.danger{color:#c0392b}
+@media(max-width:760px){
+ header p{display:none}
+ .main{grid-template-columns:minmax(0,1fr)}
+ .side{border-right:0}
+ .app.inroom .side,.app.fresh .side{display:none}
+ .app:not(.inroom):not(.fresh) .room{display:none}
+ .back{display:inline-block}
+ .app.inroom header{display:none}
+ .tbl{height:80px}
+ .mentions{flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px}
+ .mention{flex:none}
+ .rbar small{display:none}
+}
 </style>
 </head>
 <body>
-<header class="band"><div class="wrap">
-<h1>Life Council</h1>
-<p>Bring a hard life question. Five very different advisors debate it in front of you, then the Moderator sums up the options and trade-offs.</p>
-</div></header>
-
-<main>
-<section class="band"><div class="wrap top">
-<form class="panel" id="f">
-  <div class="field"><label for="q">Your question</label>
-  <textarea id="q" maxlength="1500" placeholder="Should I leave my stable job to open a bakery?"></textarea></div>
-  <div class="field"><label for="ctx">Context (optional)</label>
-  <textarea id="ctx" maxlength="2500" style="min-height:64px" placeholder="Age, money, people involved, deadlines…"></textarea></div>
-  <div class="field"><label id="ml">Who sits on the council</label>
-  <div class="chips" id="chips" aria-labelledby="ml"></div>
-  <details><summary>Add your own advisor</summary>
-  <div class="add"><input type="text" id="nn" placeholder="Name, e.g. My future self" maxlength="40"><input type="text" id="nl" placeholder="Their lens, e.g. me at 60, looking back" maxlength="200"><button type="button" class="ghost" id="addb">Add</button></div></details></div>
-  <div class="row">
-    <div><label for="rounds">Rebuttal rounds</label><select id="rounds"><option value="1">1 round (faster)</option><option value="2">2 rounds</option><option value="3">3 rounds (deeper)</option></select></div>
-    <button class="go" id="go" type="submit">Convene the council</button>
+<div class="app" id="app">
+<header><h1>Life Council</h1><p>Design your own advisor bots, seat them together, and talk things through.</p></header>
+<div class="main">
+ <nav class="side" aria-label="Councils and bots">
+  <h2>Councils <button class="plus" id="newC" type="button">New</button></h2>
+  <div class="list" id="clist"></div>
+  <h2>My bots <button class="plus" id="newB" type="button">New</button></h2>
+  <div class="list" id="blist"></div>
+  <p class="hint" id="saveNote"></p>
+ </nav>
+ <section class="room" id="room" aria-live="polite">
+  <div class="band" id="band">
+   <div class="rbar"><div><button class="tb back" id="back" type="button">Back</button><span><h2 id="rname">Life Council</h2><small id="rpurpose"></small></span></div><button class="tb" id="editC" type="button" hidden>Edit council</button></div>
+   <div class="tbl"><svg id="table" role="img" aria-label="Council table"></svg></div></div>
+  <div class="log" id="log"></div>
+  <div class="comp" id="comp" hidden>
+   <div class="mentions" id="mentions"></div>
+   <div class="crow"><textarea id="msg" rows="1" maxlength="3000" placeholder="Ask your council anything. Type @ and a name to ask one bot."></textarea><button class="go" id="send" type="button">Send</button></div>
+   <div class="tools">
+    <select id="mode" aria-label="Who replies"><option value="all">Everyone replies</option><option value="auto">Most relevant reply</option></select>
+    <button class="ghost" id="more" type="button">Let them keep talking</button>
+    <button class="ghost" id="sum" type="button">Summarize</button>
     <button class="ghost" id="stop" type="button" hidden>Stop</button>
+    <button class="ghost" id="clear" type="button">Clear chat</button>
+    <span class="status" id="status"></span>
+   </div>
   </div>
-  <p class="note" id="status">Each debate uses your own Claude account and runs about 10–20 short requests.</p>
-  <div class="hist" id="hist"></div>
-</form>
-<div class="fig" id="fig" aria-label="The council table"><svg id="table" role="img" aria-label="Round table with the council members"></svg></div>
-</div></section>
-
-<section class="band" style="padding-top:0"><div class="wrap record">
-  <div><h2 id="rtitle">The record</h2><p class="note" id="rsub"></p><div id="log"></div></div>
-  <aside class="syn panel" id="syn" aria-live="polite"></aside>
-</div></section>
-</main>
+ </section>
+</div>
+</div>
+<div id="ov"></div>
 
 <script>
 {
-const MEMBERS=[
- {id:"moderator",name:"Moderator",color:"#26323a",mod:true,lens:"You are neutral. You frame the question clearly, keep members on topic, and at the end write a fair synthesis. You never push your own view."},
- {id:"pragmatist",name:"Pragmatist",color:"#2f7fd8",lens:"You care about what is actually doable: money, time, logistics and second-order effects. You turn vague wishes into plans and numbers."},
- {id:"optimist",name:"Optimist",color:"#e88a10",lens:"You look for upside, growth and what could go right. You push back on fear-driven reasoning, without ignoring real risks."},
- {id:"skeptic",name:"Skeptic",color:"#6b5bd6",lens:"You are the devil's advocate. You look for risks, hidden assumptions and blind spots, and stress-test every plan, including your own."},
- {id:"empath",name:"Empath",color:"#d93b72",lens:"You focus on feelings, relationships, identity and wellbeing, the user's and the people around them. You ask what the user really wants."},
- {id:"elder",name:"Elder",color:"#8a6a3b",lens:"You take the long view: values, meaning and minimizing regret. You ask how this choice will look in 10 or 30 years."}];
-const EXTRA=["#2a9d8f","#c2410c","#4d7c0f","#7c3aed"];
-const RULES=`You are one member of the Life Council, a panel of AI advisors helping a person think through a real decision.
-Rules: speak only as yourself, never write lines for another member. Disagree with ideas, never attack people, and don't flatter the user. Be concrete: numbers, examples, next steps. If the question needs a professional (medical, legal, financial, mental health), say so briefly. Plain text only, no markdown headings, no name prefix.`;
+const COLORS=["#2f7fd8","#e88a10","#6b5bd6","#d93b72","#8a6a3b","#26323a","#2a9d8f","#c2410c","#4d7c0f","#0891b2"];
+const TEMPLATES=[
+ {name:"Pragmatist",color:"#2f7fd8",tagline:"Money, time and what's actually doable",persona:"You care about what is actually doable: money, time, logistics and second-order effects. You turn vague wishes into plans and numbers.",style:"balanced"},
+ {name:"Optimist",color:"#e88a10",tagline:"Sees the upside and the growth",persona:"You look for upside, growth and what could go right. You push back on fear-driven reasoning, without ignoring real risks.",style:"balanced"},
+ {name:"Skeptic",color:"#6b5bd6",tagline:"Devil's advocate, finds the blind spots",persona:"You are the devil's advocate. You look for risks, hidden assumptions and blind spots, and stress-test every plan, including your own.",style:"balanced"},
+ {name:"Empath",color:"#d93b72",tagline:"Feelings, people and wellbeing",persona:"You focus on feelings, relationships, identity and wellbeing, the user's and the people around them. You ask what the user really wants.",style:"balanced"},
+ {name:"Elder",color:"#8a6a3b",tagline:"The long view and regret",persona:"You take the long view: values, meaning and minimizing regret. You ask how this choice will look in 10 or 30 years. You speak calmly, sometimes with a short story.",style:"balanced"},
+ {name:"Coach",color:"#2a9d8f",tagline:"Turns talk into a next step",persona:"You are an upbeat, direct coach. You ask sharp questions and always end with one small concrete action the user can take today.",style:"brief"},
+ {name:"Future Me",color:"#0891b2",tagline:"You, ten years from now",persona:"You are the user ten years in the future, looking back kindly but honestly. You speak in the first person about what mattered and what didn't.",style:"balanced"}];
+const STARTERS=["Should I move to a new city for a job?","How do I tell my friend I'm hurt without ruining things?","I want to change careers at 35. Where do I start?"];
+const LEN={brief:"Keep it to 1-3 sentences.",balanced:"Keep it under 90 words.",detailed:"You may go up to 180 words."};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
-let custom=store.get("lc-custom",[]);
-let off=new Set(store.get("lc-off",[]));
-const all=()=>[...MEMBERS,...custom];
-const byId=id=>all().find(m=>m.id===id);
-let state={speaking:null,phase:"Waiting for a question"};
-let debate=null,running=false,ctls=new Set(),stopped=false;
+const uid=p=>p+"-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const S={bots:{},councils:{},chats:{}};
+let col=null,active=null,busy=false,ctls=new Set(),stopped=false,speaking=null,writes={};
 
-const SAMPLE={sample:true,question:"Should I leave my stable accounting job to open a small bakery?",
- members:["moderator","pragmatist","optimist","skeptic","empath","elder"],
- turns:[
- {phase:"Framing",id:"moderator",text:"The real question: is now the right time, and is a bakery the right form for your wish to make things with your hands? Unknowns: savings runway, local demand, and whether you've worked in a bakery before."},
- {phase:"Opening statements",id:"pragmatist",text:"Small bakeries often need $80–150k to open and 12–18 months to break even. Before quitting, bake for a farmers' market for 3 months and track real sales per weekend."},
- {phase:"Opening statements",id:"optimist",text:"Accounting skills are a rare advantage. Most small food businesses fail on cash flow, which is exactly what you understand. That's a real edge."},
- {phase:"Opening statements",id:"skeptic",text:"Loving baking and running a bakery are different jobs: 4am starts, staffing, rent. Have you tested how you feel on week six of 4am starts, not day one?"},
- {phase:"Opening statements",id:"empath",text:"What is the job taking from you right now? If it's burnout, a bakery won't fix that by itself. If it's meaning, that's worth listening to."},
- {phase:"Opening statements",id:"elder",text:"People rarely regret careful attempts; they regret never trying. But careful is the key word: a test you can walk back from."},
- {phase:"Rebuttal 1",id:"skeptic",text:"Optimist, cash-flow skill helps, but it doesn't create customers. I'd still want the market test the Pragmatist proposed before any lease."},
- {phase:"Rebuttal 1",id:"optimist",text:"Agreed with the Skeptic on testing. My position changed: go part-time first, not all-in."}],
- closings:[{id:"pragmatist",rec:"Run a 3-month weekend market test with a sales target.",conf:80},{id:"optimist",rec:"Go for it, in stages.",conf:70},{id:"skeptic",rec:"Don't sign a lease until the test hits its target.",conf:85},{id:"empath",rec:"First name what you're running from and what you're running to.",conf:65},{id:"elder",rec:"Try it in a way you can walk back from.",conf:75}],
- synthesis:{summary:"The council agrees the dream is worth testing but not worth betting everything on yet. The key unknown is real demand, and that's cheap to measure.",agreements:["Test demand before quitting","Your finance skills are a real advantage"],disagreements:["How much the upside justifies risk (Optimist vs Skeptic)","Whether the real issue is the job or the dream (Empath)"],options:[{title:"Weekend market test",pros:["Low cost","Real data in 3 months"],cons:["Tiring alongside a full-time job"],bestIf:"You have little hands-on bakery experience"},{title:"Go part-time at work",pros:["Keeps income","More time to bake"],cons:["Employer may say no"],bestIf:"Your savings cover less than 12 months"},{title:"Quit and open now",pros:["Full focus"],cons:["High risk with no demand data"],bestIf:"You already have proven customers and 18+ months of runway"}],nextSteps:["Book a market stall for next month","Write down a target: sales per weekend that would mean 'yes'","Talk to two local bakery owners"],disclaimer:"Talk to a financial advisor before using savings or taking a loan."}};
-
-function chips(){
- $("chips").innerHTML=all().map(m=>`<button type="button" class="chip" data-id="${esc(m.id)}" aria-pressed="${m.mod||!off.has(m.id)}"${m.mod?' disabled title="The Moderator always sits"':''}><span class="dot" style="background:${esc(m.color)}"></span>${esc(m.name)}${m.custom?' <span aria-hidden="true">×</span>':''}</button>`).join("");
+// ---------- storage: claude.ai db (private per person) with a local fallback ----------
+const local={load(){try{return JSON.parse(localStorage.getItem("lc2")||"[]")}catch{return[]}},save(){try{localStorage.setItem("lc2",JSON.stringify([...Object.values(S.bots),...Object.values(S.councils),...Object.values(S.chats)]))}catch{}}};
+function ingest(docs){S.bots={};S.councils={};const chats={};for(const d of docs){if(!d||!d.id)continue;if(d.kind==="bot")S.bots[d.id]=d;else if(d.kind==="council")S.councils[d.id]=d;else if(d.kind==="chat")chats[d.id]=d}
+ for(const k in chats)if(!(busy&&active&&k==="chat-"+active))S.chats[k]=chats[k]}
+function put(o){const k=o.kind==="bot"?"bots":o.kind==="council"?"councils":"chats";S[k][o.id]=o;
+ if(col){writes[o.id]=(writes[o.id]||Promise.resolve()).then(()=>col.doc(o.id).set(JSON.parse(JSON.stringify(o)))).catch(e=>{$("saveNote").textContent=e?.code==="quota_exceeded"?"Storage is full. Delete some chats or bots.":"Couldn't save the last change."})}else local.save()}
+function del(o){const k=o.kind==="bot"?"bots":o.kind==="council"?"councils":"chats";delete S[k][o.id];if(col){writes[o.id]=(writes[o.id]||Promise.resolve()).then(()=>col.doc(o.id).delete()).catch(()=>{})}else local.save()}
+async function initStore(){
+ ingest(local.load());renderAll();
+ const C=window.claude;if(!C?.use){$("saveNote").textContent="Saved in this browser only.";return}
+ const [db,user]=await Promise.all([C.use("db"),C.use("user")]);const id=user?await user.id().catch(()=>null):null;
+ if(!db||!id){$("saveNote").textContent="Saved in this browser only.";return}
+ const c=db.collection("data/users/"+id);let first=true;const t=setTimeout(()=>{$("saveNote").textContent="Your saved bots can't be reached yet."},10000);
+ c.onSnapshot(snap=>{if(!snap.metadata.fromCache)clearTimeout(t);
+  if(first&&!snap.metadata.fromCache){first=false;const mine=local.load();if(snap.empty&&mine.length){col=c;mine.forEach(put)}}
+  col=c;ingest(snap.docs.map(d=>d.data()));$("saveNote").textContent="Saved privately to your Claude account.";renderSide();if(!busy)renderRoom()},
+  e=>{clearTimeout(t);$("saveNote").textContent="Saved in this browser only."});
 }
-$("chips").onclick=e=>{const b=e.target.closest(".chip");if(!b||running)return;const id=b.dataset.id,m=byId(id);
- if(m.custom&&e.target.textContent==="×"){custom=custom.filter(c=>c.id!==id);store.set("lc-custom",custom)}else{off.has(id)?off.delete(id):off.add(id);store.set("lc-off",[...off])}
- chips();if(!debate||debate.sample)draw()};
-$("addb").onclick=()=>{const n=$("nn").value.trim(),l=$("nl").value.trim();if(!n||!l)return;
- custom.push({id:"c"+Date.now(),name:n,lens:"You speak as "+n+": "+l,color:EXTRA[custom.length%EXTRA.length],custom:true});store.set("lc-custom",custom);$("nn").value=$("nl").value="";chips();draw()};
-const seated=()=>debate?debate.members.map(byId).filter(Boolean):all().filter(m=>m.mod||!off.has(m.id));
+
+// ---------- rendering ----------
+const bots=()=>Object.values(S.bots).sort((a,b)=>a.created-b.created);
+const councils=()=>Object.values(S.councils).sort((a,b)=>(b.updated||b.created)-(a.updated||a.created));
+const membersOf=c=>(c?.members||[]).map(id=>S.bots[id]).filter(Boolean);
+const av=(b,cls="av")=>`<span class="${cls}" style="background:${esc(b.color)}">${esc((b.name||"?")[0].toUpperCase())}</span>`;
+function renderSide(){
+ const cs=councils();
+ $("clist").innerHTML=cs.length?cs.map(c=>{const ms=membersOf(c);return`<button type="button" class="item${c.id===active?" on":""}" data-c="${esc(c.id)}"><span class="stackav">${ms.slice(0,3).map(b=>av(b)).join("")}</span><span>${esc(c.name)}<small>${c.direct?"One-on-one":esc(ms.map(b=>b.name).join(", ")||"No bots yet")}</small></span></button>`}).join(""):`<p class="hint">No councils yet.</p>`;
+ const bs=bots();
+ $("blist").innerHTML=bs.length?bs.map(b=>`<button type="button" class="item" data-b="${esc(b.id)}">${av(b)}<span>${esc(b.name)}<small>${esc(b.tagline||"")}</small></span></button>`).join(""):`<p class="hint">No bots yet. Make one, or start from the Life Council set.</p>`}
+function renderRoom(){
+ const c=S.councils[active];$("app").classList.toggle("inroom",!!c);$("app").classList.toggle("fresh",!c&&!councils().length);
+ $("comp").hidden=!c;$("editC").hidden=!c;
+ if(!c){$("rname").textContent="Life Council";$("rpurpose").textContent="";draw();renderWelcome();return}
+ $("rname").textContent=c.name;$("rpurpose").textContent=c.purpose||"";$("mode").value=c.mode||"all";$("mode").disabled=!!c.direct;
+ $("mentions").innerHTML=c.direct?"":membersOf(c).map(b=>`<button type="button" class="mention" data-m="${esc(b.name)}">${av(b)}@${esc(b.name)}</button>`).join("");
+ const log=$("log");log.innerHTML="";const msgs=S.chats["chat-"+c.id]?.messages||[];
+ if(!msgs.length){const n=document.createElement("div");n.className="empty";n.innerHTML=`<h2>${esc(c.direct?"Say hi to "+(membersOf(c)[0]?.name||"your bot"):"The council is seated")}</h2><p class="hint">Ask anything. ${c.direct?"":"Everyone answers in turn and can react to each other. Use @Name to ask one bot, Let them keep talking to watch them discuss it, and Summarize for the options."}</p><div class="starters">${STARTERS.map(s=>`<button type="button" class="ghost" data-s="${esc(s)}">${esc(s)}</button>`).join("")}</div>`;log.append(n)}
+ msgs.forEach(m=>addMsg(m));draw();log.scrollTop=log.scrollHeight}
+function renderWelcome(){$("log").innerHTML=`<div class="empty"><h2>Build your own council</h2><p>Create bots with their own personality, seat several of them together as a council, and talk freely. They answer you and react to each other. Your bots and chats are saved to your Claude account.</p><div class="starters"><button type="button" class="go" id="seed">Add the Life Council starter set</button><button type="button" class="ghost" id="nb2">Create a bot from scratch</button></div><p class="hint">The starter set adds 7 bots you can edit: Pragmatist, Optimist, Skeptic, Empath, Elder, Coach and Future Me.</p></div>`;
+ $("seed").onclick=seed;$("nb2").onclick=()=>botEditor()}
+function renderAll(){renderSide();renderRoom()}
+function addMsg(m){const log=$("log");const d=document.createElement("div");
+ if(m.r==="u"){d.className="me";d.textContent=m.t}
+ else if(m.r==="n"){d.className=m.alert?"alert":"note";if(m.alert){d.innerHTML=`<b>Let's pause here.</b> It sounds like you may be going through something really hard, and that deserves a real person. If you're in danger, call your local emergency number. In the US, call or text <b>988</b>. Elsewhere, find a free, confidential line at <a href="https://findahelpline.com">findahelpline.com</a>.`}else d.textContent=m.t}
+ else if(m.r==="s"){d.className="card";const s=m.sum||{};const L=a=>(Array.isArray(a)?a:[]).map(x=>`<li>${esc(x)}</li>`).join("");
+  d.innerHTML=`<h3 style="margin-top:0">Summary</h3><p>${esc(s.summary)}</p>${s.agreements?.length?`<h3>Where they agree</h3><ul>${L(s.agreements)}</ul>`:""}${s.disagreements?.length?`<h3>Where they disagree</h3><ul>${L(s.disagreements)}</ul>`:""}${(s.options||[]).length?`<h3>Your options</h3>`+s.options.map(o=>`<div class="opt"><b>${esc(o.title)}</b> ${o.bestIf?`<span class="tag">Best if ${esc(o.bestIf)}</span>`:""}<div class="hint">For: ${esc((o.pros||[]).join("; "))}</div><div class="hint">Against: ${esc((o.cons||[]).join("; "))}</div></div>`).join(""):""}${s.nextSteps?.length?`<h3>Small next steps</h3><ul>${L(s.nextSteps)}</ul>`:""}<p class="hint">A thinking aid, not professional advice.${s.disclaimer?" "+esc(s.disclaimer):""}</p>`}
+ else{const b=S.bots[m.b]||{name:m.n||"Former bot",color:"#888"};d.className="msg";d.innerHTML=`${av(b)}<div><div class="who"></div><div class="say"></div></div>`;d.querySelector(".who").textContent=b.name;const say=d.querySelector(".say");
+  if(m.t==null){say.textContent="Thinking…";say.classList.add("wait")}else say.textContent=m.t;
+  log.append(d);return t=>{say.classList.remove("wait");say.textContent=t;nearBottom()&&(log.scrollTop=log.scrollHeight)}}
+ log.append(d);log.scrollTop=log.scrollHeight}
+const nearBottom=()=>{const l=$("log");return l.scrollHeight-l.scrollTop-l.clientHeight<160};
 
 const svg=$("table");
-function draw(){
- const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
- const ms=seated(),cx=W/2,cy=H/2,rx=Math.min(W*.30,260),ry=Math.min(H*.27,150),sr=W<520?20:26;
- let o=`<defs><radialGradient id="wood" cx="40%" cy="35%"><stop offset="0" stop-color="#f3e6cf"/><stop offset="1" stop-color="#cdb48a"/></radialGradient></defs>`;
- o+=`<ellipse cx="${cx}" cy="${cy+12}" rx="${rx+8}" ry="${ry+8}" fill="#062e36" opacity=".55"/>`;
- o+=`<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="url(#wood)"/><ellipse cx="${cx}" cy="${cy}" rx="${rx-14}" ry="${ry-14}" fill="none" stroke="#b39566" stroke-width="1.5"/>`;
- const ph=state.phase,spk=state.speaking&&byId(state.speaking);
- o+=`<text x="${cx}" y="${cy-4}" text-anchor="middle" font-size="${W<520?15:18}" font-weight="600" fill="#3b2f1c">${esc(ph)}</text>`;
- if(spk)o+=`<text x="${cx}" y="${cy+20}" text-anchor="middle" font-size="14" fill="#5b4a2e">${esc(spk.name)} is speaking</text>`;
- ms.forEach((m,i)=>{const a=-Math.PI/2+i*2*Math.PI/ms.length,x=cx+(rx+sr+10)*Math.cos(a),y=cy+(ry+sr+10)*Math.sin(a);
-  const on=state.speaking===m.id||(Array.isArray(state.speaking)&&state.speaking.includes(m.id));
-  if(on)o+=`<circle class="ring" cx="${x}" cy="${y}" r="${sr}" fill="none" stroke="${esc(m.color)}" stroke-width="4" style="--r0:${sr}px;--r1:${sr+16}px"/>`;
-  o+=`<circle cx="${x}" cy="${y+3}" r="${sr}" fill="#04262c" opacity=".5"/><circle cx="${x}" cy="${y}" r="${sr}" fill="${esc(m.color)}" stroke="${on?"#fff":"rgba(255,255,255,.35)"}" stroke-width="${on?3:1.5}"/>`;
-  o+=`<text x="${x}" y="${y+6}" text-anchor="middle" font-size="${sr*.8}" font-weight="600" fill="#fff" style="font-family:Fraunces,serif">${esc(m.name[0])}</text>`;
-  const below=Math.sin(a)>-.2,ly=below?y+sr+18:y-sr-9,anchor=Math.abs(Math.cos(a))<.3?"middle":(Math.cos(a)>0?"start":"end"),lx=anchor==="middle"?x:x+(Math.cos(a)>0?-sr:sr);
-  o+=`<text x="${lx}" y="${ly}" text-anchor="${anchor}" font-size="14" font-weight="${on?600:500}" fill="#fff">${esc(W<520?m.name.split(" ")[0]:m.name)}</text>`;});
+function draw(){const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;const c=S.councils[active];const ms=c?membersOf(c):[];
+ const cx=W/2,cy=H*.66,rx=Math.min(W*.2,190),ry=H*.16,sr=W<520?14:17;
+ let o=`<ellipse cx="${cx}" cy="${cy+6}" rx="${rx+6}" ry="${ry+5}" fill="#062e36" opacity=".55"/><ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="#dcc7a3"/><ellipse cx="${cx}" cy="${cy-2}" rx="${rx-10}" ry="${ry-6}" fill="#e9dcc5"/>`;
+ const n=ms.length;ms.forEach((b,i)=>{const a=Math.PI+(n===1?Math.PI/2:(i+.5)*Math.PI/n),x=cx+(rx+sr+16)*Math.cos(a)*(W<520?1:1.15),y=cy+(ry+sr+2)*Math.sin(a);const on=speaking===b.id;
+  if(on)o+=`<circle class="ring" cx="${x}" cy="${y}" r="${sr}" fill="none" stroke="${esc(b.color)}" stroke-width="4" style="--r0:${sr}px;--r1:${sr+12}px"/>`;
+  o+=`<circle cx="${x}" cy="${y}" r="${sr}" fill="${esc(b.color)}" stroke="${on?"#fff":"rgba(255,255,255,.4)"}" stroke-width="${on?3:1.5}"/><text x="${x}" y="${y+5}" text-anchor="middle" font-size="${sr*.85}" font-weight="600" fill="#fff" style="font-family:Fraunces,serif">${esc(b.name[0].toUpperCase())}</text>`});
+ if(c&&speaking&&S.bots[speaking])o+=`<text x="${cx}" y="${cy+5}" text-anchor="middle" font-size="14" font-weight="600" fill="#3b2f1c">${esc(S.bots[speaking].name.slice(0,22))}</text>`;
+ else if(c&&!n)o+=`<text x="${cx}" y="${cy+5}" text-anchor="middle" font-size="14" fill="#3b2f1c">Empty table</text>`;
  svg.innerHTML=o}
 const ro=new ResizeObserver(draw);ro.observe(svg);
-const setState=(phase,speaking)=>{state={phase,speaking};draw()};
 
-let curPhase=null;
-function addTurn(phase,id,text,waiting){
- const log=$("log");if(phase!==curPhase){curPhase=phase;const h=document.createElement("div");h.className="phase";h.textContent=phase;log.append(h)}
- const m=byId(id)||{name:id,color:"#777"};const d=document.createElement("div");d.className="turn";
- d.innerHTML=`<div class="av" style="background:${esc(m.color)}">${esc(m.name[0])}</div><div><div class="who"></div><div class="say"></div></div>`;
- d.querySelector(".who").textContent=m.name;const say=d.querySelector(".say");say.textContent=text||"";if(waiting){say.textContent="Thinking…";say.classList.add("wait")}
- log.append(d);return t=>{say.classList.remove("wait");say.textContent=t}}
-function addClosing(c){const m=byId(c.id);if(!m)return;const set=addTurn("Closing",c.id,c.rec);const d=$("log").lastElementChild.querySelector(".say").parentNode;
- const k=Math.max(0,Math.min(100,Number(c.conf)||0));const cf=document.createElement("div");cf.className="conf";cf.innerHTML=`<span class="bar"><i style="width:${k}%;background:${esc(m.color)}"></i></span>`;cf.append(`${k}% confident`);d.append(cf)}
-function renderSyn(s,sample){
- const L=a=>(Array.isArray(a)?a:[]).map(x=>`<li>${esc(x)}</li>`).join("");
- $("syn").innerHTML=`<h2 style="font-size:28px">The Moderator's synthesis</h2>${sample?'<p class="note">This is a sample debate. Ask your own question to convene the council.</p>':''}
- <p>${esc(s.summary)}</p>${s.agreements?.length?`<h3>Where they agree</h3><ul>${L(s.agreements)}</ul>`:""}${s.disagreements?.length?`<h3>Where they disagree</h3><ul>${L(s.disagreements)}</ul>`:""}
- <h3>Your options</h3>${(s.options||[]).map(o=>`<div class="opt"><b>${esc(o.title)}</b>${o.bestIf?`<span class="tag">Best if: ${esc(o.bestIf)}</span>`:""}<div class="pc"><div><small>For</small><ul>${L(o.pros)}</ul></div><div><small>Against</small><ul>${L(o.cons)}</ul></div></div></div>`).join("")}
- ${s.nextSteps?.length?`<h3>Small next steps</h3><ul>${L(s.nextSteps)}</ul>`:""}${s.disclaimer?`<p class="note">${esc(s.disclaimer)}</p>`:""}
- <p class="note">Life Council is a thinking aid, not professional advice.</p><button class="ghost" type="button" id="copy">Copy synthesis</button>`;
- $("copy").onclick=()=>{const t=$("syn").innerText;navigator.clipboard?.writeText(t).then(()=>{$("copy").textContent="Copied"},()=>{$("copy").textContent="Copy blocked"})}}
-function showDebate(d){debate=d;curPhase=null;$("log").innerHTML="";$("rtitle").textContent=d.sample?"Sample session":"The record";$("rsub").textContent=d.question;
- d.turns.forEach(t=>addTurn(t.phase,t.id,t.text));(d.closings||[]).forEach(addClosing);if(d.synthesis)renderSyn(d.synthesis,d.sample);else $("syn").innerHTML="";
- setState(d.synthesis?"Session closed":"Session in progress",null)}
-function hist(){const h=store.get("lc-hist",[]);$("hist").innerHTML=h.length?`<span class="note" style="margin:0;align-self:center">Past sessions:</span>`+h.map((d,i)=>`<button type="button" class="ghost" data-i="${i}">${esc(d.question.slice(0,38))}${d.question.length>38?"…":""}</button>`).join(""):"";}
-$("hist").onclick=e=>{const b=e.target.closest("button");if(!b||running)return;const d=store.get("lc-hist",[])[b.dataset.i];if(d)showDebate(d)};
+// ---------- editors ----------
+function sheet(html){$("ov").innerHTML=`<div class="overlay" id="ovl"><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`;$("ovl").onclick=e=>{if(e.target.id==="ovl")closeSheet()};const f=$("ov").querySelector("input,textarea");f&&f.focus()}
+const closeSheet=()=>{$("ov").innerHTML=""};
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("ov").innerHTML)closeSheet()});
+function botEditor(b){const isNew=!b;b=b||{kind:"bot",id:uid("b"),color:COLORS[bots().length%COLORS.length],style:"balanced",tier:"default",created:Date.now()};let color=b.color;
+ sheet(`<h2>${isNew?"Create a bot":"Edit "+esc(b.name)}</h2>
+ ${isNew?`<div class="f"><label for="tp">Start from a template</label><select id="tp"><option value="">Blank bot</option>${TEMPLATES.map((t,i)=>`<option value="${i}">${esc(t.name)}: ${esc(t.tagline)}</option>`).join("")}</select></div>`:""}
+ <div class="f"><label for="bn">Name</label><input type="text" id="bn" maxlength="30" value="${esc(b.name||"")}" placeholder="e.g. Grandma Rosa"></div>
+ <div class="f"><label for="bt">Tagline</label><input type="text" id="bt" maxlength="60" value="${esc(b.tagline||"")}" placeholder="One line about who they are"></div>
+ <div class="f"><label for="bp">Personality and instructions</label><textarea id="bp" maxlength="2000" placeholder="Who is this bot? How do they think, talk and push back? What do they care about?">${esc(b.persona||"")}</textarea><div class="hint">Write it like you're describing a person. The bot follows this closely.</div></div>
+ <div class="f"><span class="lab">Seat colour</span><div class="sw" id="sw">${COLORS.map(c=>`<button type="button" style="background:${c}" data-c="${c}" aria-label="Colour ${c}" aria-pressed="${c===color}"></button>`).join("")}</div></div>
+ <div class="f" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px"><div><label for="bs">Reply length</label><select id="bs"><option value="brief">Brief</option><option value="balanced">Balanced</option><option value="detailed">Detailed</option></select></div><div><label for="bm">Thinking</label><select id="bm"><option value="quick">Fast</option><option value="default">Balanced</option><option value="complex">Deep (slower)</option></select></div></div>
+ <div class="row">${isNew?"":`<button type="button" class="ghost danger left" id="bd">Delete bot</button><button type="button" class="ghost left" id="bc">Chat one-on-one</button>`}<button type="button" class="ghost" id="bx">Cancel</button><button type="button" class="go" id="bok">${isNew?"Create bot":"Save"}</button></div>`);
+ $("bs").value=b.style||"balanced";$("bm").value=b.tier||"default";
+ $("sw").onclick=e=>{const k=e.target.closest("button");if(!k)return;color=k.dataset.c;$("sw").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.c===color))};
+ if(isNew)$("tp").onchange=e=>{const t=TEMPLATES[e.target.value];if(!t)return;$("bn").value=t.name;$("bt").value=t.tagline;$("bp").value=t.persona;$("bs").value=t.style;color=t.color;$("sw").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.c===color))};
+ $("bx").onclick=closeSheet;
+ $("bok").onclick=()=>{const name=$("bn").value.trim(),persona=$("bp").value.trim();if(!name){$("bn").focus();return}if(!persona){$("bp").focus();return}
+  put({...b,name,tagline:$("bt").value.trim(),persona,color,style:$("bs").value,tier:$("bm").value});closeSheet();renderAll()};
+ if(!isNew){$("bd").onclick=()=>{$("bd").textContent="Press again to delete";$("bd").onclick=()=>{del(b);councils().forEach(c=>{if(c.members.includes(b.id)){if(c.direct){del(c);if(active===c.id)active=null}else put({...c,members:c.members.filter(x=>x!==b.id)})}});closeSheet();renderAll()}};
+  $("bc").onclick=()=>{let c=councils().find(c=>c.direct&&c.members[0]===b.id);if(!c){c={kind:"council",id:uid("c"),name:b.name,purpose:b.tagline||"",members:[b.id],mode:"all",direct:true,created:Date.now()};put(c)}closeSheet();open(c.id)}}}
+function councilEditor(c){const isNew=!c;c=c||{kind:"council",id:uid("c"),members:[],mode:"all",created:Date.now()};const bs=bots();
+ if(!bs.length){botEditor();return}
+ sheet(`<h2>${isNew?"Form a council":"Edit council"}</h2>
+ <div class="f"><label for="cn">Name</label><input type="text" id="cn" maxlength="40" value="${esc(c.name||"")}" placeholder="e.g. Career council"></div>
+ <div class="f"><label for="cp">What is it for? (optional)</label><input type="text" id="cp" maxlength="200" value="${esc(c.purpose||"")}" placeholder="e.g. Helping me decide my next career move"><div class="hint">Every bot in the council sees this.</div></div>
+ <div class="f"><span class="lab">Who sits at the table</span><div class="picks">${bs.map(b=>`<label class="pick"><input type="checkbox" value="${esc(b.id)}"${c.members.includes(b.id)||(isNew&&bs.length<=6)?" checked":""}>${av(b)}${esc(b.name)}</label>`).join("")}</div></div>
+ <div class="f"><label for="cm">Who replies by default</label><select id="cm"><option value="all">Everyone replies, in turn</option><option value="auto">Only the most relevant 1-2 bots</option></select></div>
+ <div class="row">${isNew||c.direct?"":`<button type="button" class="ghost danger left" id="cd">Delete council</button>`}<button type="button" class="ghost" id="cx">Cancel</button><button type="button" class="go" id="cok">${isNew?"Form council":"Save"}</button></div>`);
+ $("cm").value=c.mode||"all";$("cx").onclick=closeSheet;
+ $("cok").onclick=()=>{const name=$("cn").value.trim();const members=[...$("ov").querySelectorAll(".pick input:checked")].map(i=>i.value);if(!name){$("cn").focus();return}if(!members.length)return;
+  put({...c,name,purpose:$("cp").value.trim(),members,mode:$("cm").value,direct:c.direct&&members.length===1});closeSheet();open(c.id)};
+ if($("cd"))$("cd").onclick=()=>{$("cd").textContent="Press again to delete";$("cd").onclick=()=>{del(c);const ch=S.chats["chat-"+c.id];ch&&del(ch);active=null;closeSheet();renderAll()}}}
+function seed(){const ids=TEMPLATES.map((t,i)=>{const b={kind:"bot",id:uid("b"),...t,tier:"default",created:Date.now()+i};put(b);return b.id});
+ const c={kind:"council",id:uid("c"),name:"Life Council",purpose:"Helping me think through life decisions from very different angles",members:ids.slice(0,5),mode:"all",created:Date.now()};put(c);open(c.id)}
+function open(id){active=id;renderAll();if(innerWidth>760)$("msg").focus()}
 
-const transcript=d=>d.turns.map(t=>`[${t.phase}] ${byId(t.id)?.name||t.id}: ${t.text}`).join("\n\n");
-const intro=d=>`QUESTION FROM THE USER:\n${d.question}${d.context?`\n\nCONTEXT:\n${d.context}`:""}\n\nCOUNCIL MEMBERS: ${d.members.map(id=>byId(id).name).join(", ")}`;
-async function speak(sample,d,phase,m,task,tier){
- if(stopped)throw{code:"cancelled"};const set=addTurn(phase,m.id,"",true);const ctl=new AbortController();ctls.add(ctl);
- const prompt=`${RULES}\n\nYOU ARE: ${m.name}. ${m.lens}\n\n${intro(d)}\n\nDEBATE SO FAR:\n${transcript(d)||"(nothing yet)"}\n\nYOUR TASK NOW: ${task}`;
- try{const r=await sample(prompt,{signal:ctl.signal,cache:false,modelTier:tier||"default",onText:({text})=>set(text)});set(r.text);d.turns.push({phase,id:m.id,text:r.text.trim()})}
- catch(e){if(e.code==="refused"){set("(This member declined to answer this one.)");return}set(e.text?e.text+" [interrupted]":"(No answer)");throw e}
- finally{ctls.delete(ctl)}}
-const fail=e=>({not_granted:"Claude access wasn't allowed for this page, so the council can't meet.",rate_limited:"You've hit a usage limit. Try again a little later.",session_expired:"Please sign in to Claude again.",cancelled:"Session stopped.",refused:"Claude declined this question. Try rewording it."}[e?.code]||"Something went wrong. You can try again.");
-
+// ---------- talking ----------
 let samplePromise=window.claude?.use?window.claude.use("sample"):Promise.resolve(null);
-$("f").onsubmit=async ev=>{ev.preventDefault();if(running)return;const question=$("q").value.trim();if(!question){$("q").focus();return}
- const sample=await samplePromise;if(!sample){$("status").textContent="This page needs to be opened in Claude to convene the council.";return}
- const rounds=+$("rounds").value;const members=seated().filter(()=>true).map(m=>m.id);
- debate=null;const d={question,context:$("ctx").value.trim(),members,turns:[],closings:[],when:Date.now()};
- running=true;stopped=false;$("go").disabled=true;$("stop").hidden=false;$("status").textContent="The council is meeting…";
- debate=d;curPhase=null;$("log").innerHTML="";$("syn").innerHTML="";$("rtitle").textContent="The record";$("rsub").textContent=question;
- const mod=byId("moderator"),panel=members.map(byId).filter(m=>!m.mod);
- try{
-  setState("Checking in",null);
-  const g=await sample.json(`Classify this message someone wrote to a life-advice panel. Reply with only JSON: {"crisis": boolean, "area": "none"|"medical"|"legal"|"financial"|"mental_health"}. crisis is true only if it suggests risk of self-harm, suicide, abuse or immediate danger.\n\nMESSAGE:\n${question}\n${d.context}`,{modelTier:"quick",cache:false}).catch(e=>{if(e.code==="invalid_json")return{crisis:false};throw e});
-  if(g?.crisis===true){$("syn").innerHTML=`<div class="alert"><h2 style="font-size:26px">Let's pause the debate</h2><p>It sounds like you may be going through something really hard. This deserves a real person, not a panel of AIs.</p><p>If you're in danger, call your local emergency number. In the US, call or text <b>988</b>. Elsewhere, find a free, confidential line at <a href="https://findahelpline.com">findahelpline.com</a>.</p></div>`;setState("Session paused",null);return}
-  if(g?.area&&g.area!=="none")d.area=g.area;
-  setState("Framing",mod.id);
-  await speak(sample,d,"Framing",mod,`Frame the question in 2-3 sentences: restate what is really being decided and name the key unknowns.${d.area?` Note briefly that this touches ${d.area.replace("_"," ")} matters where a professional should be consulted.`:""}`);
-  setState("Opening statements",panel.map(m=>m.id));
-  const res=await Promise.allSettled(panel.map(m=>speak(sample,d,"Opening statements",m,"Give your opening position from your lens in at most 110 words.")));
-  const bad=res.find(r=>r.status==="rejected"&&r.reason?.code!=="cancelled");if(bad)throw bad.reason;if(stopped)throw{code:"cancelled"};
-  for(let r=1;r<=rounds;r++)for(const m of panel){setState(`Rebuttal ${r}`,m.id);
-   await speak(sample,d,`Rebuttal ${r}`,m,"Respond directly to at least one other member by name, push back where you disagree, and say whether your position has changed. At most 90 words.")}
-  setState("Closing",panel.map(m=>m.id));
-  const cl=await sample.json(`${RULES}\n\n${intro(d)}\n\nDEBATE:\n${transcript(d)}\n\nWrite each panel member's closing in their own voice. Reply with only a JSON array: [{"id": string, "rec": "one-sentence final recommendation", "conf": 0-100}] for ids: ${panel.map(m=>`${m.id} (${m.name})`).join(", ")}.`,{cache:false});
-  d.closings=(Array.isArray(cl)?cl:[]).filter(c=>byId(c?.id)).map(c=>({id:String(c.id),rec:String(c.rec||""),conf:Number(c.conf)||0}));d.closings.forEach(addClosing);
-  setState("Synthesis",mod.id);$("syn").innerHTML=`<p class="note">The Moderator is writing the synthesis…</p>`;
-  const s=await sample.json(`You are the neutral Moderator of the Life Council. Write a fair synthesis of this debate for the user.\n\n${intro(d)}\n\nDEBATE:\n${transcript(d)}\n\nCLOSINGS:\n${d.closings.map(c=>`${byId(c.id).name}: ${c.rec} (${c.conf}%)`).join("\n")}\n\nReply with only JSON: {"summary": "2-3 sentences", "agreements": [string], "disagreements": [string, name who disagrees], "options": [{"title": string, "pros": [string], "cons": [string], "bestIf": string}] (2-4 options), "nextSteps": [3 small actions for this week], "disclaimer": "one line if a professional should be consulted, else empty"}`,{modelTier:"complex",cache:false});
-  d.synthesis=s&&typeof s==="object"?s:{summary:String(s)};renderSyn(d.synthesis);setState("Session closed",null);
-  const h=store.get("lc-hist",[]);h.unshift(d);store.set("lc-hist",h.slice(0,6));hist();$("status").textContent="Session closed. Ask another question any time.";
- }catch(e){$("status").textContent=fail(e);setState(e?.code==="cancelled"?"Session stopped":"Session interrupted",null);if(e?.code==="not_granted"||e?.code==="sampling_disabled")$("go").hidden=true}
- finally{running=false;$("go").disabled=false;$("stop").hidden=true}};
+const chatOf=c=>S.chats["chat-"+c.id]||(S.chats["chat-"+c.id]={kind:"chat",id:"chat-"+c.id,messages:[]});
+function saveChat(ch){if(ch.messages.length>160)ch.messages=ch.messages.slice(-160);put(ch);const c=S.councils[active];if(c){c.updated=Date.now();put(c)}}
+const history=(ch,n=40)=>ch.messages.slice(-n).filter(m=>m.r!=="n").map(m=>m.r==="u"?`You (the human): ${m.t}`:m.r==="s"?`[Summary posted]: ${m.sum?.summary||""}`:`${S.bots[m.b]?.name||m.n||"A bot"}: ${m.t}`).join("\n\n");
+function botPrompt(b,c,ch,task){const others=membersOf(c).filter(x=>x.id!==b.id);
+ return `You are ${b.name}, a bot the user designed, chatting in ${c.direct?"a one-on-one chat":`a group chat called "${c.name}"`} on Life Council, an app for thinking through life questions.${c.purpose?`\nPurpose of this chat: ${c.purpose}`:""}${others.length?`\nOther bots here: ${others.map(o=>`${o.name} (${o.tagline||"no tagline"})`).join("; ")}.`:""}
+
+YOUR PERSONALITY AND INSTRUCTIONS, written by the user:
+${b.persona}
+
+Rules: stay in character as ${b.name}. Speak only for yourself, never write lines for the user or other bots, and don't start with your name. Plain conversational text, no markdown headings. ${others.length?"React to other bots by name when it helps, and disagree when you really do. ":""}Don't flatter. For medical, legal, financial or mental-health questions, suggest a qualified professional. ${LEN[b.style]||LEN.balanced}
+
+CONVERSATION SO FAR (oldest first):
+${history(ch)||"(empty)"}
+
+${task}`}
+async function botSay(sample,b,c,ch,task){if(stopped)throw{code:"cancelled"};speaking=b.id;draw();
+ const m={r:"b",b:b.id,n:b.name,t:null,ts:Date.now()};const set=addMsg(m);const ctl=new AbortController();ctls.add(ctl);
+ try{const r=await sample(botPrompt(b,c,ch,task),{signal:ctl.signal,cache:false,modelTier:b.tier||"default",onText:({text})=>set(text)});m.t=r.text.trim();set(m.t);ch.messages.push(m)}
+ catch(e){if(e.code==="refused"){m.t="(I'd rather not answer that one.)";set(m.t);ch.messages.push(m);return}if(e.text){m.t=e.text+" …";set(m.t);ch.messages.push(m)}else set("(No reply)");throw e}
+ finally{ctls.delete(ctl);speaking=null;draw()}}
+const errText=e=>({not_granted:"Claude access wasn't allowed for this page, so the bots can't talk.",sampling_disabled:"Claude isn't available on this account.",rate_limited:"You've hit a usage limit. Try again a little later.",session_expired:"Please sign in to Claude again.",cancelled:"Stopped."}[e?.code]||"Something went wrong. Try again.");
+async function run(fn){if(busy)return;const sample=await samplePromise;if(!sample){$("status").textContent="Open this page in Claude to talk to your bots.";return}
+ busy=true;stopped=false;["send","more","sum","clear"].forEach(i=>$(i).disabled=true);$("stop").hidden=false;$("status").textContent="Talking…";
+ const c=S.councils[active],ch=chatOf(c);
+ try{await fn(sample,c,ch);$("status").textContent=""}catch(e){$("status").textContent=errText(e)}
+ finally{saveChat(ch);busy=false;["send","more","sum","clear"].forEach(i=>$(i).disabled=false);$("stop").hidden=true;speaking=null;draw()}}
+async function pick(sample,c,ch,text){const ms=membersOf(c);
+ const r=await sample.json(`A person wrote this message in a group chat with advisor bots. Reply with only JSON: {"crisis": boolean, "speakers": [ids]}. crisis is true only if it suggests risk of self-harm, suicide, abuse or immediate danger. speakers: the 1-2 bots best placed to answer, from: ${ms.map(b=>`${b.id} = ${b.name} (${b.tagline||b.persona.slice(0,80)})`).join("; ")}.\n\nRECENT CHAT:\n${history(ch,6)}\n\nNEW MESSAGE:\n${text}`,{modelTier:"quick",cache:false}).catch(e=>{if(e.code==="invalid_json")return{};throw e});
+ return{crisis:r?.crisis===true,speakers:(Array.isArray(r?.speakers)?r.speakers:[]).map(String).filter(id=>c.members.includes(id))}}
+async function send(){const text=$("msg").value.trim();const c=S.councils[active];if(!text||!c||busy)return;
+ if(!membersOf(c).length){$("status").textContent="Add a bot to this council first.";return}
+ $("msg").value="";grow();
+ await run(async(sample,c,ch)=>{const u={r:"u",t:text,ts:Date.now()};ch.messages.push(u);const e=$("log").querySelector(".empty");e&&e.remove();addMsg(u);
+  const ms=membersOf(c);const low=text.toLowerCase();const named=ms.filter(b=>low.includes("@"+b.name.toLowerCase()));
+  const p=await pick(sample,c,ch,text);
+  if(p.crisis){const n={r:"n",alert:true,ts:Date.now()};ch.messages.push(n);addMsg(n);return}
+  const who=named.length?named:c.direct||$("mode").value==="all"?ms:(p.speakers.length?p.speakers.map(id=>S.bots[id]):[ms[0]]);
+  for(const b of who)await botSay(sample,b,c,ch,`Now write ${b.name}'s reply to the human's latest message${who.length>1?", taking into account what the others already said":""}.`)})}
+async function more(){const c=S.councils[active];if(!c||busy)return;
+ await run(async(sample,c,ch)=>{if(!ch.messages.some(m=>m.r==="u")){$("status").textContent="Ask something first.";return}
+  const ms=membersOf(c);if(c.direct){await botSay(sample,ms[0],c,ch,`Continue the conversation as ${ms[0].name}: add a further thought, a question for the human, or a different angle.`);return}
+  for(const b of ms)await botSay(sample,b,c,ch,`The human is letting the bots talk among themselves. Respond to what the OTHER bots just said: build on it, push back, or change your mind, addressing them by name. Don't repeat yourself.`)})}
+async function summarize(){const c=S.councils[active];if(!c||busy)return;
+ await run(async(sample,c,ch)=>{if(!ch.messages.some(m=>m.r==="b")){$("status").textContent="Nothing to summarize yet.";return}
+  const n={r:"n",t:"Writing a neutral summary…",ts:Date.now()};addMsg(n);
+  const s=await sample.json(`You are a neutral moderator. Summarize this conversation between a person and their advisor bots, fairly, for the person.\n\nCONVERSATION:\n${history(ch,60)}\n\nReply with only JSON: {"summary": "2-3 sentences", "agreements": [string], "disagreements": [string naming who disagrees], "options": [{"title": string, "pros": [string], "cons": [string], "bestIf": string}] (0-4 options, only if a decision is being discussed), "nextSteps": [up to 3 small actions], "disclaimer": "one line if a professional should be consulted, else empty"}`,{modelTier:"complex",cache:false});
+  $("log").lastElementChild.remove();const m={r:"s",sum:s&&typeof s==="object"?s:{summary:String(s)},ts:Date.now()};ch.messages.push(m);addMsg(m)})}
+
+// ---------- wiring ----------
+const grow=()=>{const t=$("msg");t.style.height="auto";t.style.height=Math.min(t.scrollHeight,180)+"px"};
+$("msg").addEventListener("input",grow);
+$("msg").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}});
+$("send").onclick=send;$("more").onclick=more;$("sum").onclick=summarize;
 $("stop").onclick=()=>{stopped=true;ctls.forEach(c=>c.abort())};
-chips();hist();showDebate(SAMPLE);
+$("clear").onclick=()=>{const c=S.councils[active];if(!c||busy)return;const b=$("clear");if(b.dataset.arm){delete b.dataset.arm;b.textContent="Clear chat";put({kind:"chat",id:"chat-"+c.id,messages:[]});renderRoom()}else{b.dataset.arm=1;b.textContent="Press again to clear";setTimeout(()=>{delete b.dataset.arm;b.textContent="Clear chat"},4000)}};
+$("mode").onchange=()=>{const c=S.councils[active];c&&put({...c,mode:$("mode").value})};
+$("mentions").onclick=e=>{const k=e.target.closest(".mention");if(!k)return;const t=$("msg");t.value=("@"+k.dataset.m+" "+t.value.replace(/^@\S+\s/,"")).slice(0,3000);t.focus()};
+$("log").addEventListener("click",e=>{const s=e.target.closest("[data-s]");if(s){$("msg").value=s.dataset.s;grow();$("msg").focus()}});
+$("clist").onclick=e=>{const k=e.target.closest("[data-c]");k&&!busy&&open(k.dataset.c)};
+$("blist").onclick=e=>{const k=e.target.closest("[data-b]");k&&botEditor(S.bots[k.dataset.b])};
+$("newB").onclick=()=>botEditor();$("newC").onclick=()=>councilEditor();
+$("editC").onclick=()=>{const c=S.councils[active];if(!c)return;c.direct?botEditor(membersOf(c)[0]):councilEditor(c)};
+$("back").onclick=()=>{if(busy)return;active=null;renderAll()};
+initStore();
 }
 </script>
 </body>
