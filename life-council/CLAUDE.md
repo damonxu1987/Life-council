@@ -8,10 +8,16 @@ other, and a **Moderator** produces a final synthesis: points of agreement, real
 concrete options with trade-offs. The goal is better *thinking*, not a single "correct" answer.
 
 ## Status
-Early stage: docs and Claude Code setup exist; the app code has not been written yet.
+- **v0 (live): `web/index.html`**, a single-file web app published as a claude.ai artifact
+  (https://claude.ai/artifact/9H6ALX7to3N9VrwiMpc4w7). It calls Claude through the artifact `sample`
+  capability on the viewer's own Claude account, so it needs no API key or server. It follows
+  `docs/DEBATE_PROTOCOL.md`: safety check, framing, parallel openings, rebuttal rounds, closings and synthesis.
+  Past sessions and custom advisors are kept in localStorage.
+  To update the live page, edit the file and republish it with the artifacts tools (publish_files, slug `430830ae-90a3-40ea-b576-c5ba34a0a5d6`).
+- **v1 (planned):** the Next.js + Anthropic SDK app described below, for self-hosting, accounts and a database.
 Read `docs/ARCHITECTURE.md` and `docs/DEBATE_PROTOCOL.md` before writing code.
 
-## Proposed stack (change it here if you change it in code)
+## Proposed v1 stack (change it here if you change it in code)
 - **TypeScript** everywhere, Node 20+, `pnpm`.
 - **Next.js (App Router)** for the web UI and API routes. Debate turns are streamed to the browser with Server-Sent Events.
 - **Anthropic TypeScript SDK** (`@anthropic-ai/sdk`) for every model call. Do not use OpenAI-compatible shims or raw `fetch`.

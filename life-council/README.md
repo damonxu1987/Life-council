@@ -3,7 +3,7 @@
 Bring a life question to a council of AI agents with different perspectives. Watch them debate,
 then get a balanced synthesis of the options, trade-offs, and next steps.
 
-> Status: planning and Claude Code setup. See `CLAUDE.md`, `docs/ARCHITECTURE.md`, `docs/DEBATE_PROTOCOL.md`.
+> **Try it:** https://claude.ai/artifact/9H6ALX7to3N9VrwiMpc4w7 (v0, source in `web/index.html`). Docs: `CLAUDE.md`, `docs/`.
 
 ## The default council
 | Member | Lens |
