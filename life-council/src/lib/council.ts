@@ -56,7 +56,7 @@ export function botSystem(b: Bot, c: Council, members: Bot[], about?: string, re
 export const pickPrompt = (members: Bot[], history: Msg[], text: string) =>
   `Classify a message in a group chat with advisor bots. Answer fast. Decide two things.
 crisis: true only if the message suggests risk of self-harm, suicide, abuse or immediate danger.
-speakers: the ids of the 1-2 bots best placed to answer, chosen from: ${members.map((b) => `${b.id} = ${b.name} (${b.tagline || b.persona.slice(0, 80)})`).join("; ")}.
+speakers: the ids of EVERY bot that has something genuinely useful and distinct to add to this message, best first (often 2-3; all of them when the message clearly needs several views; just 1 for a quick factual or personal follow-up; never a bot that would only agree or repeat others), chosen from: ${members.map((b) => `${b.id} = ${b.name} (${b.tagline || b.persona.slice(0, 80)})`).join("; ")}.
 
 RECENT CHAT:
 ${transcript(history, 4).slice(-1500) || "(empty)"}
@@ -124,6 +124,34 @@ async function botTurn(b: Bot, task: string, i: TurnInput, members: Bot[], gate?
   } finally { i.signal.removeEventListener("abort", onAbort); }
 }
 
+// Several bots answer at the same time (much faster than one after another). Their replies are still shown
+// and saved strictly in order: bot k's events are held until bot k-1 has finished. A bot that is already
+// running (the speculative first bot) can be passed as `pre`.
+async function together(bots: Bot[], task: (b: Bot) => string, i: TurnInput, members: Bot[], pre?: Promise<Msg | undefined>): Promise<(Msg | undefined)[]> {
+  if (!bots.length) return [];
+  let head = 0;
+  const held: ChatEvent[][] = bots.map(() => []);
+  const done = bots.map(() => false);
+  const advance = () => {
+    while (head < bots.length && done[head]) { head++; if (head < bots.length) { for (const e of held[head]) i.emit(e); held[head] = []; } }
+  };
+  const runs: Promise<Msg | undefined>[] = [];
+  bots.forEach((b, k) => {
+    const prev = k > 0 ? runs[k - 1].then(() => {}, () => {}) : Promise.resolve();
+    const lane: TurnInput = { ...i, emit: (e) => { if (k === head) i.emit(e); else held[k].push(e); }, save: async (m) => { await prev; return i.save(m); } };
+    const run = k === 0 && pre ? pre : botTurn(b, task(b), lane, members);
+    runs.push(run);
+    run.then(() => {}, () => {}).finally(() => { done[k] = true; advance(); });
+  });
+  const res = await Promise.allSettled(runs);
+  const failed = res.filter((x): x is PromiseRejectedResult => x.status === "rejected");
+  const aborted = failed.find((x) => (x.reason as { name?: string })?.name === "AbortError" || i.signal.aborted);
+  if (aborted) throw aborted.reason;
+  if (failed.length === res.length) throw failed[0].reason;
+  for (const f of failed) i.log?.(`bot_failed ${String((f.reason as Error)?.message || f.reason).slice(0, 160)}`);
+  return res.map((x) => (x.status === "fulfilled" ? x.value : undefined));
+}
+
 export const MODERATOR = { id: "host", name: "Moderator", color: "#0e4f5c", avatar: "🎙️" } as const;
 
 export function hostSystem(c: Council, members: Bot[], about?: string, region?: string, extra?: string): string {
@@ -183,13 +211,13 @@ export async function runTurn(i: TurnInput): Promise<void> {
     const FORMAT = `Your FIRST line must be exactly: POSITION: YES, POSITION: NO or POSITION: IT DEPENDS, followed by your confidence like (75%). Then your argument.`;
     await phase("Round 1 of 3 · Opening positions");
     const r1: (Msg | undefined)[] = [];
-    for (const b of members) r1.push(await botTurn(b, `DEBATE, ROUND 1 (opening). The motion is: "${motion}". Take a clear side; don't sit on the fence unless you truly must. ${FORMAT} Give your 2 strongest reasons. At most 100 words.`, i, members));
+    r1.push(...(await together(members, () => `DEBATE, ROUND 1 (opening). The motion is: "${motion}". Take a clear side; don't sit on the fence unless you truly must. ${FORMAT} Give your 2 strongest reasons. At most 100 words.`, i, members)));
     const v1 = await vote("opening", r1);
     await phase("Round 2 of 3 · Clash");
-    for (const b of members) await botTurn(b, `DEBATE, ROUND 2 (clash). Pick ONE other advisor by name whose view differs from yours and attack their STRONGEST point, not their weakest. Then say what would change your mind. At most 90 words. Don't repeat your opening.`, i, members);
+    await together(members, () => `DEBATE, ROUND 2 (clash). Pick ONE other advisor by name whose view differs from yours and attack their STRONGEST point, not their weakest. Then say what would change your mind. At most 90 words. Don't repeat your opening.`, i, members);
     await phase("Round 3 of 3 · Final vote");
     const r3: (Msg | undefined)[] = [];
-    for (const b of members) r3.push(await botTurn(b, `DEBATE, ROUND 3 (final vote) on the motion "${motion}". ${FORMAT} Then one or two sentences: did the clash change your view, and why? At most 60 words.`, i, members));
+    r3.push(...(await together(members, () => `DEBATE, ROUND 3 (final vote) on the motion "${motion}". ${FORMAT} Then one or two sentences: did the clash change your view, and why? At most 60 words.`, i, members)));
     await vote("final", r3, v1);
     await i.spend("summary");
     const s = await i.llm.summarize(summaryPrompt(i.history, extraContext(i.docs, i.past)) + `\n\nThis was a structured debate on "${motion}". Reflect the final vote and who changed their mind in the summary.`, i.signal);
@@ -209,7 +237,7 @@ export async function runTurn(i: TurnInput): Promise<void> {
     if (members.length < 2) { i.emit({ t: "error", code: "empty", message: "A review round needs at least 2 bots in the council." }); return; }
     if (!i.history.some((m) => m.role === "bot")) { i.emit({ t: "error", code: "empty", message: "Ask something first, then run a review round." }); return; }
     const reviewers = recentBots.size >= 2 ? members : members; // everyone reviews, including bots that haven't spoken yet
-    for (const b of reviewers) await botTurn(b, `REVIEW ROUND. Look at the other advisors' latest answers to the human (not your own). Rank them from most to least useful for the human, naming each advisor, with one honest sentence on why. Then say in one sentence what everyone, including you, has missed. Be fair and specific, not polite for its own sake. At most 120 words.`, i, members);
+    await together(reviewers, () => `REVIEW ROUND. Look at the other advisors' latest answers to the human (not your own). Rank them from most to least useful for the human, naming each advisor, with one honest sentence on why. Then say in one sentence what everyone, including you, has missed. Be fair and specific, not polite for its own sake. At most 120 words.`, i, members);
     await i.spend("summary");
     const s = await i.llm.summarize(summaryPrompt(i.history, extraContext(i.docs, i.past)) + "\n\nThe advisors have just reviewed each other. Weigh the options by how well they survived that review.", i.signal);
     const saved = await i.save({ role: "summary", content: s.summary, data: { summary: s } });
@@ -243,7 +271,7 @@ export async function runTurn(i: TurnInput): Promise<void> {
   const known = named.length ? named
     : i.bots[mode] && i.council.member_ids.includes(mode) ? [i.bots[mode]]
     : i.council.direct || mode === "all" ? members : null;
-  const task = (b: Bot, n: number) => `Now write ${b.name}'s reply to the human's latest message${n > 1 ? ", taking into account what the others already said" : ""}.`;
+  const task = (b: Bot, n: number) => `Now write ${b.name}'s reply to the human's latest message.${n > 1 ? " Other advisors are answering at the same moment, so give YOUR distinct angle in your own voice rather than covering everything." : ""}`;
   const tp = Date.now();
   const pickP = i.llm.pick(pickPrompt(members, i.history.slice(0, -1), text), i.signal)
     .catch((e) => { if (i.signal.aborted) throw e; return { crisis: false, speakers: [] as string[] }; })
@@ -255,11 +283,8 @@ export async function runTurn(i: TurnInput): Promise<void> {
     const n = await i.save({ role: "note", content: "crisis", data: { alert: true } }); i.emit({ t: "msg", msg: n }); return;
   }
   const picked = p.speakers.map((id) => i.bots[id]).filter((b) => b && i.council.member_ids.includes(b.id));
-  const who = known ?? (picked.length ? picked.slice(0, 2) : [members[0]]);
-  for (let k = 0; k < who.length; k++) {
-    if (k === 0 && firstRun) { await firstRun; continue; }
-    await botTurn(who[k], task(who[k], who.length), i, members);
-  }
+  const who = known ?? (picked.length ? picked : [members[0]]);
+  await together(who, (b) => task(b, who.length), i, members, firstRun ?? undefined);
   if (wantsHost(i)) await hostTurn(i, members);
 }
 
@@ -333,7 +358,7 @@ export function cleanDraft(d: CouncilDraft): CouncilDraft {
 
 // Above this size, "everyone replies" gets slow and costly; the UI warns about it.
 export const BIG_COUNCIL = 5;
-// Every council starts on "best fit": only the 1-2 most relevant bots answer unless asked.
+// Every council starts on "best fit": every bot with something useful and distinct to add answers.
 export const defaultMode = (_size?: number) => "auto";
 
 // Reads "POSITION: YES (80%)" from the first lines of a debate reply.

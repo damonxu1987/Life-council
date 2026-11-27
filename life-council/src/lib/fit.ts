@@ -20,13 +20,13 @@ export const FIT_GUIDE = `- fit: which AI model family suits this bot's behaviou
   "grok" (blunt, contrarian, provocative: devil's advocates, straight talkers, challengers),
   "deepseek" (analytical and quantitative: money, budgets, data, numbers, cost comparisons),
   "gemini" (fast, current facts and local knowledge: logistics, rules, local specifics, quick practical answers).`;
-export const FIT_COUNCIL_RULE = `- Give exactly ONE bot fit "gemini" (the one that most needs local facts or quick practical answers). Spread the other bots across different families where it suits them, so the council gets genuinely different viewpoints.`;
+export const FIT_COUNCIL_RULE = `- Give exactly ONE bot fit "gemini" (the one that most needs local facts or quick practical answers). Give every other bot a DIFFERENT family that suits it (no two bots on the same family), so the council gets genuinely different viewpoints.`;
 
 const RULES: [Fit, RegExp][] = [
-  ["grok", /\b(devil'?s advocate|contrarian|blunt|provocat|straight talk|brutal|challenger|challenge|no[- ]nonsense|hard truth|roast)/i],
+  ["grok", /\b(devil'?s advocate|contrarian|blunt|provocat|straight talk|brutal|challenger|challenge|no[- ]nonsense|hard truth|roast|honest thing|adventur|bold|push back on fear)/i],
   ["deepseek", /\b(money|budget|financ|numbers?|data|cost|price|pay|salary|invest|cpf|tax|spreadsheet|math|quant|analy[st])/i],
-  ["claude", /\b(skeptic|sceptic|critic|risk|red flag|empath|feeling|emotion|listen|therap|relationship|ethic|values|nuance|wellbeing|burnout|care\b)/i],
-  ["gpt", /\b(plan|coach|step|checklist|habit|routine|strateg|career|logistic|practical|schedule|organi[sz])/i],
+  ["claude", /\b(skeptic|sceptic|critic|risk|red flag|empath|feeling|emotion|listen|therap|relationship|ethic|values|nuance|wellbeing|burnout|care\b|kind|child|kid|family|warm|guilt|patience)/i],
+  ["gpt", /\b(plan|coach|step|checklist|habit|routine|strateg|career|practical|schedule|organi[sz]|system|science|script|long[- ]term|5-year|scenario)/i],
 ];
 
 // Keyword fallback for a bot with no (valid) suggestion. Never returns "gemini".
@@ -36,24 +36,53 @@ export function guessFit(b: { name?: string; tagline?: string; persona?: string 
   return "gpt";
 }
 
-const LOCAL = /\b(local|logistic|visa|rules?|regulat|housing|hdb|school|admin|practical|facts?|research|checklist)/i;
+const LOCAL = /\b(local|logistic|visa|rules?|regulat|housing|hdb|school|admin|facts?|research|checklist|cpf|mom\b|moe\b|iras|work pass|timeline|paperwork|boundar)/i;
+type Persona = { name?: string; tagline?: string; persona?: string; fit?: Fit };
+const textOf = (b: Persona) => `${b.name || ""} ${b.tagline || ""} ${b.persona || ""}`;
+const hits = (re: RegExp, t: string) => (t.match(new RegExp(re.source, "gi")) || []).length;
 
-// Fills gaps and keeps exactly one Gemini bot in a council of 2 or more.
-export function balanceFits<T extends { name?: string; tagline?: string; persona?: string; fit?: Fit }>(bots: T[]): (Omit<T, "fit"> & { fit: Fit })[] {
-  let out: (Omit<T, "fit"> & { fit: Fit })[] = bots.map((b) => ({ ...b, fit: (b.fit && FIT_KEYS.includes(b.fit) ? b.fit : guessFit(b)) as Fit }));
-  if (out.length < 2) return out;
-  const gem = out.map((b, i) => (b.fit === "gemini" ? i : -1)).filter((i) => i >= 0);
-  if (gem.length > 1) out = out.map((b, i) => (i !== gem[0] && b.fit === "gemini" ? { ...b, fit: guessFit(b) } : b));
-  if (gem.length === 0) {
-    const text = (b: { name?: string; tagline?: string; persona?: string }) => `${b.name || ""} ${b.tagline || ""} ${b.persona || ""}`;
-    let i = out.findIndex((b) => LOCAL.test(text(b)));
-    if (i < 0) { // otherwise the bot whose family is most repeated, so variety goes up
-      const n: Record<string, number> = {}; out.forEach((b) => (n[b.fit] = (n[b.fit] || 0) + 1));
-      i = out.reduce((best, b, j) => (n[b.fit] > n[out[best].fit] ? j : best), out.length - 1);
+// How well each model family suits a bot: keyword hits in its profile, +3 for the AI draft's own suggestion,
+// +0.5 for the keyword fallback's first choice (a tie-breaker).
+function fitScores(b: Persona): Record<Fit, number> {
+  const t = textOf(b);
+  const sc: Record<Fit, number> = { gemini: hits(LOCAL, t), claude: 0, gpt: 0, grok: 0, deepseek: 0 };
+  for (const [f, re] of RULES) sc[f] = hits(re, t);
+  sc[guessFit(b)] += 0.5;
+  if (b.fit && FIT_KEYS.includes(b.fit)) sc[b.fit] += 3;
+  return sc;
+}
+
+// Gives each bot a model family that suits its profile, with NO two bots on the same family (company)
+// while families last, and exactly one bot on Gemini in a council of 2+. `available` limits the families
+// (e.g. only those OpenRouter offers). Best total match wins (exhaustive search; councils are small).
+export function assignFits(bots: Persona[], available: Fit[] = FIT_KEYS): Fit[] {
+  const n = bots.length; if (!n) return [];
+  const fams = FIT_KEYS.filter((f) => available.includes(f) || f === "gemini");
+  const sc = bots.map(fitScores);
+  if (n === 1) return [fams.reduce((best, f) => (sc[0][f] > sc[0][best] ? f : best), fams.filter((f) => f !== "gemini")[0] || "gemini")];
+  const others = fams.filter((f) => f !== "gemini");
+  const cap = others.length ? Math.max(1, Math.ceil((n - 1) / others.length)) : n; // repeats only when bots outnumber families
+  const used: Record<string, number> = {};
+  let best: Fit[] = []; let bestScore = -Infinity; const cur: Fit[] = []; let steps = 0;
+  const dfs = (k: number, score: number, gem: number) => {
+    if (++steps > 200000) return;
+    if (k === n) { if (gem === 1 && score > bestScore) { bestScore = score; best = [...cur]; } return; }
+    for (const f of fams) {
+      if (f === "gemini" ? gem >= 1 : (used[f] || 0) >= cap) continue;
+      if (f !== "gemini" && gem === 0 && k === n - 1) continue; // the last slot must be Gemini if none yet
+      used[f] = (used[f] || 0) + 1; cur.push(f);
+      dfs(k + 1, score + sc[k][f] - (used[f] > 1 ? 1 : 0), gem + (f === "gemini" ? 1 : 0));
+      cur.pop(); used[f]--;
     }
-    out[i] = { ...out[i], fit: "gemini" };
-  }
-  return out;
+  };
+  dfs(0, 0, 0);
+  return best.length ? best : bots.map((x, i) => (i === 0 ? "gemini" : guessFit(x)));
+}
+
+// Fills every bot's fit: distinct families, exactly one Gemini (2+ bots).
+export function balanceFits<T extends Persona>(bots: T[], available?: Fit[]): (Omit<T, "fit"> & { fit: Fit })[] {
+  const fits = assignFits(bots, available);
+  return bots.map((b, i) => ({ ...b, fit: fits[i] }));
 }
 
 export interface PriceInfo { id: string; vendor?: string; completionPerM: number; created?: number }
@@ -80,41 +109,39 @@ export function pickModels(models: PriceInfo[], maxPrice = 6): Partial<Record<Fi
 
 export const modelForFit = (fit: Fit | undefined, picks: Partial<Record<Fit, string>> | undefined) => (fit && picks?.[fit]) || "";
 
-// The best mid-tier Claude (e.g. Sonnet) for the one bot the "Quality" preset upgrades: the dearest non-flagship under maxPrice.
-export function pickPremium(models: PriceInfo[], maxPrice = 16): string {
-  const ok = models.filter((m) => m.id.startsWith("anthropic/") && !m.id.includes(":") && m.completionPerM >= 0.01 && m.completionPerM <= maxPrice && !TOO_BIG.test(m.id.split("/")[1] || ""));
-  return ok.sort((a, b) => b.completionPerM - a.completionPerM || (b.created || 0) - (a.created || 0))[0]?.id || "";
+// The stronger, still non-flagship model of each family (e.g. Claude Sonnet, full GPT): the dearest under maxPrice.
+export function pickBest(models: PriceInfo[], maxPrice = 16): Partial<Record<Fit, string>> {
+  const picks: Partial<Record<Fit, string>> = {};
+  for (const f of FIT_KEYS) {
+    if (!FITS[f].vendor) continue;
+    const ok = models.filter((m) => m.id.startsWith(FITS[f].vendor) && !m.id.includes(":") && m.completionPerM >= 0.01 && m.completionPerM <= maxPrice && !TOO_BIG.test(m.id.split("/")[1] || ""));
+    const pick = ok.sort((a, b) => b.completionPerM - a.completionPerM || (b.created || 0) - (a.created || 0))[0];
+    if (pick) picks[f] = pick.id;
+  }
+  return picks;
 }
+export const pickPremium = (models: PriceInfo[], maxPrice = 16) => pickBest(models, maxPrice).claude || "";
 
 export type Preset = "budget" | "balanced" | "quality";
-export interface PresetPicks { picks?: Partial<Record<Fit, string>>; cheap?: Partial<Record<Fit, string>>; premium?: string }
+export interface PresetPicks { picks?: Partial<Record<Fit, string>>; cheap?: Partial<Record<Fit, string>>; best?: Partial<Record<Fit, string>> }
 export const PRESETS: { id: Preset; label: string; blurb: string }[] = [
-  { id: "budget", label: "Budget", blurb: "Gemini + DeepSeek + Grok fast. Cheapest, still varied." },
-  { id: "balanced", label: "Balanced", blurb: "Each bot on the family that suits it, all small models." },
-  { id: "quality", label: "Quality", blurb: "Balanced, plus your key critic or listener on a stronger Claude." },
+  { id: "budget", label: "Budget", blurb: "Each bot on a different company's cheapest model. One on Gemini." },
+  { id: "balanced", label: "Balanced", blurb: "Each bot on a different company that suits it, small fast models." },
+  { id: "quality", label: "Quality", blurb: "Each bot on a different company's stronger model (no flagships)." },
 ];
-const KEY_BOT = /(skeptic|sceptic|critic|devil|empath|listen|feeling|coach|care\b|risk)/i;
 
-// Works out every bot's model for a preset. Returns bot id -> model id ("" = Gemini).
-export function presetPlan<T extends { id: string; name?: string; tagline?: string; persona?: string }>(preset: Preset, bots: T[], p: PresetPicks): Record<string, string> {
-  const fits = balanceFits(bots);
-  const out: Record<string, string> = {};
-  if (preset === "budget") {
-    let alt = 0;
-    fits.forEach((b) => {
-      if (b.fit === "gemini") { out[b.id] = ""; return; }
-      const fam: Fit = b.fit === "grok" || b.fit === "deepseek" ? b.fit : alt++ % 2 === 0 ? "deepseek" : "grok";
-      out[b.id] = p.cheap?.[fam] || p.picks?.[fam] || "";
-    });
-    return out;
-  }
-  fits.forEach((b) => { out[b.id] = b.fit === "gemini" ? "" : p.picks?.[b.fit] || ""; });
-  if (preset === "quality" && p.premium) {
-    const text = (b: { name?: string; tagline?: string; persona?: string }) => `${b.name || ""} ${b.tagline || ""} ${b.persona || ""}`;
-    const key = fits.find((b) => b.fit === "claude" && KEY_BOT.test(text(b))) || fits.find((b) => b.fit === "claude") || fits.find((b) => b.fit !== "gemini" && KEY_BOT.test(text(b))) || fits.find((b) => b.fit !== "gemini");
-    if (key) out[key.id] = p.premium;
-  }
-  return out;
+// Every bot's model for a preset: families matched to each bot's profile, all different, one on Gemini.
+// Returns bot id -> model id ("" = Gemini).
+export const fitOfModel = (model?: string | null): Fit => (model ? FIT_KEYS.find((f) => FITS[f].vendor && model.startsWith(FITS[f].vendor)) || "gpt" : "gemini");
+export function presetPlan<T extends { id: string; name?: string; tagline?: string; persona?: string; model?: string | null }>(preset: Preset, bots: T[], p: PresetPicks): Record<string, string> {
+  const tier = preset === "budget" ? p.cheap : preset === "quality" ? p.best : p.picks;
+  const pick = (f: Fit) => tier?.[f] || p.picks?.[f] || "";
+  const available = FIT_KEYS.filter((f) => f === "gemini" || pick(f));
+  // Each bot's current company was chosen when it was created (by the AI reading its whole profile), so it counts
+  // as a strong hint; presets then mostly change model strength, and only move a bot to remove duplicates.
+  const hinted = bots.map((b) => ({ ...b, fit: fitOfModel(b.model) }));
+  const fits = assignFits(hinted, available);
+  return Object.fromEntries(bots.map((b, i) => [b.id, fits[i] === "gemini" ? "" : pick(fits[i])]));
 }
 
 // Rough cost of one reply in US$: ~3,000 tokens in (persona + recent chat), ~300 out. Gemini bots count as 0 here (billed by Google).

@@ -149,7 +149,7 @@ export default function Wizard({ sb, bots, onCreated, onManual, onStarter }: {
             onClick={() => setExtra((x) => (x.includes(b.id) ? x.filter((y) => y !== b.id) : [...x, b.id]))}><span className="dot" style={{ background: b.color }} />{b.name}</button>)}
         </div>
       )}
-      {drafts.length + extra.length > BIG_COUNCIL && <p className="bignote">Big council ({drafts.length + extra.length} bots). It starts on <b>Best fit replies</b>, so only the 1–2 most relevant bots answer each message. If you switch to Everyone, each message uses {drafts.length + extra.length} replies. 3–5 bots usually works best.</p>}
+      {drafts.length + extra.length > BIG_COUNCIL && <p className="bignote">Big council ({drafts.length + extra.length} bots). It starts on <b>Best fit replies</b>, so only the most relevant bots answer each message. If you switch to Everyone, each message uses {drafts.length + extra.length} replies. 3–5 bots usually works best.</p>}
       {err && <p className="errtxt">{err}</p>}
       <div className="rev-foot">
         <button type="button" className="btn" onClick={() => setStage("describe")}>Back</button>

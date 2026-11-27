@@ -323,7 +323,7 @@ export default function App({ email, limit }: { email: string; limit: number }) 
           ) : <span className="tpill plain"><span className="tt"><b>{showWizard ? "New council" : gallery ? "My bots" : cpage ? "My councils" : journal ? "Decision journal" : "Life Council"}</b></span></span>}
           <span style={{ flex: 1 }} />
           <div className="fab grp">
-            <button type="button" aria-label="New council" title="New council" onClick={newCouncil}><Icon d={IC.compose} /></button>
+            {!council && <button type="button" aria-label="New council" title="New council" onClick={newCouncil}><Icon d={IC.compose} /></button>}
             {council && <button type="button" aria-label="More options" title="More options" onClick={() => setMenu((m) => !m)}><Icon d={IC.dots} /></button>}
           </div>
           {menu && council && (
@@ -462,7 +462,7 @@ function modeLabel(mode: string, botMap: Record<string, Bot>) {
 }
 
 function ModePicker({ council, members, disabled, onPick }: { council: Council; members: Bot[]; disabled: boolean; onPick: (m: string) => void }) {
-  const opts: [string, string, string][] = [["auto", "Best fit", "The 1-2 most relevant bots answer"], ["all", "Everyone", `All ${members.length} bots answer in turn`], ...members.map((b) => [b.id, `Only ${b.name}`, b.tagline] as [string, string, string])];
+  const opts: [string, string, string][] = [["auto", "Best fit", "Every bot with something useful to add answers"], ["all", "Everyone", `All ${members.length} bots answer`], ...members.map((b) => [b.id, `Only ${b.name}`, b.tagline] as [string, string, string])];
   return (
     <div className="modes" role="radiogroup" aria-label="Who replies">
       <div className="mtitle">Who replies</div>
@@ -911,7 +911,7 @@ function CouncilEditor({ sb, council, preselect, bots, onClose, onNewBot, onSeed
         </div>
       </div>
       {!council?.direct && <label className="toggle"><input type="checkbox" checked={host} onChange={(e) => setHost(e.target.checked)} /><span><b>Moderator asks me questions</b><small>After the advisors reply, a Moderator asks you 1–3 sharp questions to push your thinking. Uses 1 extra reply per round.</small></span></label>}
-      {picked.length > BIG_COUNCIL && <p className="bignote">Big council ({picked.length} bots). Keep <b>Best fit replies</b> (the default) so only the 1–2 most relevant bots answer. With Everyone, each message uses {picked.length} replies. 3–5 bots usually works best.</p>}
+      {picked.length > BIG_COUNCIL && <p className="bignote">Big council ({picked.length} bots). Keep <b>Best fit replies</b> (the default) so only bots with something useful to add answer. With Everyone, each message uses {picked.length} replies. 3–5 bots usually works best.</p>}
       {err && <p className="errtxt">{err}</p>}
       <div className="row">
         {council && <button type="button" className="btn danger left" onClick={() => onDeleted(council.id)}>Delete council</button>}
@@ -937,6 +937,8 @@ function AdvisorsSheet({ sb, council, members, bots, councils, onClose, onBots, 
   const cost = (plan: Record<string, string>) => { const ms = Object.values(plan); return ms.length ? ms.reduce((s, m) => s + replyCost(byId[m]), 0) / ms.length : 0; };
   const fmt = (usd: number) => (usd < 0.001 ? "under US$0.001" : `≈ US$${usd.toFixed(usd < 0.01 ? 3 : 2)}`);
   const same = (plan: Record<string, string>) => members.every((b) => (plan[b.id] || "") === (b.model || ""));
+  // When two presets give the same models (small model lists), tick just one: Balanced first.
+  const onId = ["balanced", "budget", "quality"].find((id) => { const p = plans.find((x) => x.id === id); return p && same(p.plan); });
 
   async function setModel(list: { id: string; model: string }[]) {
     setErr("");
@@ -968,7 +970,7 @@ function AdvisorsSheet({ sb, council, members, bots, councils, onClose, onBots, 
       {models?.enabled && members.length > 0 && <>
         <div className="lab">AI models for this council</div>
         <div className="presets">
-          {plans.map((p) => { const on = same(p.plan); return (
+          {plans.map((p) => { const on = p.id === onId; return (
             <button key={p.id} type="button" className={"preset" + (on ? " on" : "")} aria-pressed={on} disabled={!!busy} onClick={() => applyPreset(p.id, p.plan)}>
               <b>{p.label}{on && " ✓"}</b><small>{p.blurb}</small><span className="pcost">{busy === p.id ? "Applying…" : `${fmt(cost(p.plan))} per reply`}</span>
             </button>); })}
@@ -1002,7 +1004,7 @@ function AdvisorsSheet({ sb, council, members, bots, councils, onClose, onBots, 
         {others.map((b) => <button key={b.id} type="button" className="pill addpill" onClick={() => saveMembers([...ids, b.id])}><Av b={b} sm />{b.name}</button>)}
         <button type="button" className="pill" onClick={onNewBot}>+ Create a new bot</button>
       </div>
-      {ids.length > BIG_COUNCIL && <p className="bignote">{ids.length} advisors. Keep Best fit replies so only the 1–2 most relevant answer.</p>}
+      {ids.length > BIG_COUNCIL && <p className="bignote">{ids.length} advisors. Keep Best fit replies so only bots with something to add answer.</p>}
       {err && <p className="errtxt">{err}</p>}
       <div className="row"><button type="button" className="btn pri" onClick={onClose}>Done</button></div>
     </Overlay>

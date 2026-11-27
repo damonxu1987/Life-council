@@ -33,11 +33,14 @@ function run(extra: Partial<TurnInput> & { llm: LLM }) {
 }
 
 describe("send", () => {
-  it("everyone replies in order, each sees earlier replies", async () => {
+  it("everyone answers at once, shown and saved strictly in order", async () => {
     const f = fakeLLM(); const r = run({ llm: f.llm }); await r.p;
     expect(r.saved.map((m) => m.role)).toEqual(["user", "bot", "bot", "bot"]);
     expect(r.saved.slice(1).map((m) => m.bot_name)).toEqual(["Pragmatist", "Optimist", "Skeptic"]);
-    expect(f.calls[1].prompt).toContain("Pragmatist: Pragmatist says hi");
+    expect(f.calls[1].prompt).not.toContain("Pragmatist says hi"); // written in parallel
+    expect(f.calls[1].prompt).toContain("answering at the same moment");
+    const seq = r.events.filter((e) => e.t === "start" || e.t === "end").map((e) => e.t + ":" + (e.t === "start" ? e.name : e.msg.bot_name));
+    expect(seq).toEqual(["start:Pragmatist", "end:Pragmatist", "start:Optimist", "end:Optimist", "start:Skeptic", "end:Skeptic"]);
     expect(f.calls[0].system).toContain("Pragmatist persona");
     expect(f.calls[0].system).toContain("Other bots here: Optimist");
     expect(f.calls[0].system).toContain("Purpose of this chat: Big choices");
@@ -71,8 +74,8 @@ describe("send", () => {
   });
   it("stopping keeps the partial reply and rethrows", async () => {
     const f = fakeLLM({ failOn: "Optimist" }); const r = run({ llm: f.llm });
-    await expect(r.p).rejects.toThrow(); expect(r.saved.at(-1)?.content).toBe("partial words …");
-    expect(r.saved.filter((m) => m.role === "bot").length).toBe(2);
+    await expect(r.p).rejects.toThrow();
+    expect(r.saved.filter((m) => m.role === "bot").map((m) => m.content)).toEqual(["Pragmatist says hi", "partial words …", "Skeptic says hi"]);
   });
   it("hitting the daily limit stops before calling the model", async () => {
     const f = fakeLLM(); const r = run({ llm: f.llm, spend: async () => { throw Object.assign(new Error("limit"), { code: "limit" }); } });

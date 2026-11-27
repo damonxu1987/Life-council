@@ -16,7 +16,7 @@ describe("guessFit", () => {
 describe("balanceFits", () => {
   it("keeps exactly one Gemini bot in a council", () => {
     const none = balanceFits([{ name: "A", fit: "claude" as const }, { name: "B", fit: "claude" as const }, { name: "Logistics Pro", persona: "visas and housing", fit: "gpt" as const }]);
-    expect(none.filter((b) => b.fit === "gemini").map((b) => b.name)).toEqual(["Logistics Pro"]);
+    expect(none.filter((b) => b.fit === "gemini")).toHaveLength(1); expect(new Set(none.map((b) => b.fit)).size).toBe(3);
     const many = balanceFits([{ name: "A", fit: "gemini" as const }, { name: "Skeptic", persona: "devil's advocate", fit: "gemini" as const }]);
     expect(many.map((b) => b.fit)).toEqual(["gemini", "grok"]);
   });
@@ -66,7 +66,7 @@ describe("pickModels variants", () => {
   });
 });
 
-import { pickPremium, presetPlan } from "../src/lib/fit";
+import { assignFits, pickPremium, presetPlan } from "../src/lib/fit";
 describe("presets", () => {
   const bots = [
     { id: "a", name: "Logistics Pro", persona: "visas, housing, school admin" },
@@ -74,17 +74,31 @@ describe("presets", () => {
     { id: "c", name: "Coach", persona: "Tiny daily steps and a plan." },
     { id: "d", name: "Budget Hawk", persona: "Monthly numbers and costs." },
   ];
-  const p = { picks: { claude: "anthropic/haiku", gpt: "openai/mini", grok: "x-ai/fast", deepseek: "deepseek/chat" }, cheap: { grok: "x-ai/fast", deepseek: "deepseek/chat" }, premium: "anthropic/sonnet" };
-  it("balanced: one Gemini, the rest matched", () => {
+  const p = {
+    picks: { claude: "anthropic/haiku", gpt: "openai/mini", grok: "x-ai/fast", deepseek: "deepseek/chat" },
+    cheap: { claude: "anthropic/haiku", gpt: "openai/nano-ish", grok: "x-ai/fast", deepseek: "deepseek/chat" },
+    best: { claude: "anthropic/sonnet", gpt: "openai/gpt", grok: "x-ai/grok", deepseek: "deepseek/chat" },
+  };
+  it("balanced: matched to profile, one Gemini, every company different", () => {
     expect(presetPlan("balanced", bots, p)).toEqual({ a: "", b: "anthropic/haiku", c: "openai/mini", d: "deepseek/chat" });
   });
-  it("budget: only Gemini, DeepSeek and Grok", () => {
-    const r = presetPlan("budget", bots, p);
-    expect(r.a).toBe(""); expect(Object.values(r).every((m) => ["", "x-ai/fast", "deepseek/chat"].includes(m))).toBe(true);
+  it("quality: stronger model per company, still distinct", () => {
+    expect(presetPlan("quality", bots, p)).toEqual({ a: "", b: "anthropic/sonnet", c: "openai/gpt", d: "deepseek/chat" });
   });
-  it("quality: upgrades exactly one key bot", () => {
-    const r = presetPlan("quality", bots, p);
-    expect(Object.values(r).filter((m) => m === "anthropic/sonnet")).toHaveLength(1); expect(r.b).toBe("anthropic/sonnet");
+  it("budget: cheapest per company, still distinct", () => {
+    const r = presetPlan("budget", bots, p);
+    const vendors = Object.values(r).map((m) => m.split("/")[0]);
+    expect(new Set(vendors).size).toBe(4); expect(r.a).toBe("");
+  });
+  it("two critics never share a company", () => {
+    const f = assignFits([{ name: "Skeptic", persona: "risk and red flags" }, { name: "Critic", persona: "critic of risk" }, { name: "Local", persona: "local rules" }]);
+    expect(new Set(f).size).toBe(3); expect(f.filter((x) => x === "gemini")).toHaveLength(1);
+  });
+  it("only repeats a company when bots outnumber companies", () => {
+    const six = Array.from({ length: 6 }, (_, i) => ({ name: "Bot" + i }));
+    const f = assignFits(six);
+    expect(f.filter((x) => x === "gemini")).toHaveLength(1);
+    expect(Math.max(...["claude", "gpt", "grok", "deepseek"].map((x) => f.filter((y) => y === x).length))).toBe(2);
   });
   it("pickPremium takes the dearest non-flagship Claude", () => {
     expect(pickPremium([{ id: "anthropic/claude-opus-9", completionPerM: 50 }, { id: "anthropic/claude-sonnet-9", completionPerM: 10 }, { id: "anthropic/claude-sonnet-9:batch", completionPerM: 5 }, { id: "anthropic/claude-haiku-9", completionPerM: 5 }])).toBe("anthropic/claude-sonnet-9");
