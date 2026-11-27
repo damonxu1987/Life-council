@@ -12,13 +12,14 @@ export function transcript(history: Msg[], n = 40): string {
     : `${m.bot_name || "A bot"}: ${m.content}`).join("\n\n");
 }
 
-export function botSystem(b: Bot, c: Council, members: Bot[]): string {
+export function botSystem(b: Bot, c: Council, members: Bot[], about?: string): string {
   const others = members.filter((x) => x.id !== b.id);
   return [
     `You are ${b.name}, a bot the user designed, chatting in ${c.direct ? "a one-on-one chat" : `a group chat called "${c.name}"`} on Life Council, an app for thinking through life questions.`,
     c.purpose ? `Purpose of this chat: ${c.purpose}` : "",
     others.length ? `Other bots here: ${others.map((o) => `${o.name} (${o.tagline || "no tagline"})`).join("; ")}.` : "",
     `\nYOUR PERSONALITY AND INSTRUCTIONS, written by the user:\n${b.persona}`,
+    about?.trim() ? `\nWHAT THE USER HAS SHARED ABOUT THEMSELVES (private background: use it naturally where relevant, don't repeat it back or mention this note):\n${about.trim().slice(0, 1500)}` : "",
     `\nRules: stay in character as ${b.name}. Speak only for yourself, never write lines for the user or other bots, and don't start with your name. Plain conversational text, no markdown headings. ${others.length ? "React to other bots by name when it helps, and disagree when you really do. " : ""}Don't flatter. For medical, legal, financial or mental-health questions, suggest a qualified professional. ${LEN[b.style] ?? LEN.balanced}`,
   ].filter(Boolean).join("\n");
 }
@@ -42,7 +43,8 @@ CONVERSATION:
 ${transcript(history, 60)}`;
 
 export interface TurnInput {
-  action: "send" | "more" | "summarize";
+  action: "send" | "more" | "summarize" | "review";
+  about?: string;
   text?: string; who?: string;
   council: Council; bots: Record<string, Bot>; history: Msg[];
   llm: LLM; signal: AbortSignal;
@@ -58,7 +60,7 @@ async function botTurn(b: Bot, task: string, i: TurnInput, members: Bot[]) {
   let partial = "";
   try {
     const r = await i.llm.stream({
-      system: botSystem(b, i.council, members), tier: b.tier, maxTokens: MAXTOK[b.style] ?? 3000, signal: i.signal,
+      system: botSystem(b, i.council, members, i.about), tier: b.tier, maxTokens: MAXTOK[b.style] ?? 3000, signal: i.signal,
       prompt: `CONVERSATION SO FAR (oldest first):\n${transcript(i.history) || "(empty)"}\n\n${task}`,
       onText: (d) => { partial += d; i.emit({ t: "delta", text: d }); },
     });
@@ -74,6 +76,19 @@ async function botTurn(b: Bot, task: string, i: TurnInput, members: Bot[]) {
 export async function runTurn(i: TurnInput): Promise<void> {
   const members = i.council.member_ids.map((id) => i.bots[id]).filter(Boolean);
   if (!members.length) { i.emit({ t: "error", code: "no_bots", message: "This council has no bots. Use Edit to seat some." }); return; }
+
+  if (i.action === "review") {
+    const lastUser = i.history.map((m) => m.role).lastIndexOf("user");
+    const recentBots = new Set(i.history.slice(lastUser + 1).filter((m) => m.role === "bot").map((m) => m.bot_id));
+    if (members.length < 2) { i.emit({ t: "error", code: "empty", message: "A review round needs at least 2 bots in the council." }); return; }
+    if (!i.history.some((m) => m.role === "bot")) { i.emit({ t: "error", code: "empty", message: "Ask something first, then run a review round." }); return; }
+    const reviewers = recentBots.size >= 2 ? members : members; // everyone reviews, including bots that haven't spoken yet
+    for (const b of reviewers) await botTurn(b, `REVIEW ROUND. Look at the other advisors' latest answers to the human (not your own). Rank them from most to least useful for the human, naming each advisor, with one honest sentence on why. Then say in one sentence what everyone, including you, has missed. Be fair and specific, not polite for its own sake. At most 120 words.`, i, members);
+    await i.spend("summary");
+    const s = await i.llm.summarize(summaryPrompt(i.history) + "\n\nThe advisors have just reviewed each other. Weigh the options by how well they survived that review.", i.signal);
+    const saved = await i.save({ role: "summary", content: s.summary, data: { summary: s } });
+    i.emit({ t: "msg", msg: saved }); return;
+  }
 
   if (i.action === "summarize") {
     if (!i.history.some((m) => m.role === "bot")) { i.emit({ t: "error", code: "empty", message: "Nothing to summarize yet." }); return; }
@@ -109,7 +124,7 @@ export async function runTurn(i: TurnInput): Promise<void> {
 
 // ---------- AI helpers for building councils and bots ----------
 
-export const councilDraftPrompt = (description: string) =>
+export const councilDraftPrompt = (description: string, about?: string) =>
   `Someone wants to set up a "council" of AI advisor bots to help them think through a topic in their life.
 Design the council for what they describe below.
 
@@ -125,11 +140,12 @@ Rules:
 - name: 1-3 words, at most 30 characters. tagline: at most 60 characters.
 - persona: 2-4 sentences written to the bot in the second person ("You are..."), covering how it thinks, what it cares about, how it talks, and what it pushes back on.
 - style: "brief", "balanced" or "detailed".
+- avatar: one emoji that fits the bot.
 - Council name: at most 40 characters. purpose: one sentence, at most 200 characters, describing what the person wants help with.
 - Write in the same language the person used.
 
 WHAT THEY WANT TO TALK THROUGH:
-${description}`;
+${description}${about?.trim() ? `\n\nBACKGROUND THEY HAVE SHARED ABOUT THEMSELVES (use it to tailor the council):\n${about.trim().slice(0, 1500)}` : ""}`;
 
 export const botFromDescriptionPrompt = (description: string, purpose?: string) =>
   `Create one AI advisor bot for a life-advice group chat, from the owner's description of who they want below.
@@ -138,6 +154,7 @@ Return:
 - tagline: at most 60 characters.
 - persona: 2-4 sentences written to the bot in the second person ("You are..."), covering who they are, how they think, what they care about, how they talk, and what they push back on.
 - style: "brief", "balanced" or "detailed", whichever suits how this character would talk.
+- avatar: one emoji that fits the character.
 The bot is a fictional archetype. Never impersonate a real, named, living person; if asked for one, create an archetype "inspired by" their public ideas and name it that way. It must not claim to be a licensed doctor, lawyer, therapist or financial adviser. Write in the owner's language.${purpose ? `\n\nThe bot will join a council whose purpose is: ${purpose}` : ""}
 
 OWNER'S DESCRIPTION:
@@ -159,6 +176,7 @@ export function cleanDraft(d: CouncilDraft): CouncilDraft {
   const bots: BotDraft[] = (d.bots || []).map((b) => ({
     name: clip(b.name, 30) || "Advisor", tagline: clip(b.tagline, 60), persona: clip(b.persona, 2000) || "You are a thoughtful advisor.",
     style: STYLES.includes(b.style) ? b.style : "balanced",
+    avatar: [...String(b.avatar ?? "").trim()].slice(0, 2).join("").slice(0, 8),
   })).slice(0, 5);
   return { name: clip(d.name, 40) || "My council", purpose: clip(d.purpose, 200), bots };
 }

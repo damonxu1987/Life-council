@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   if (!process.env.GEMINI_API_KEY) return bad("server_key", "The app's AI key isn't set up yet. Tell the app owner.", 500);
 
   const body = await req.json().catch(() => null) as { councilId?: string; action?: string; text?: string; who?: string } | null;
-  const action = body?.action === "more" || body?.action === "summarize" ? body.action : "send";
+  const action = body?.action === "more" || body?.action === "summarize" || body?.action === "review" ? body.action : "send";
   if (!body?.councilId) return bad("bad_request", "Missing council.", 400);
 
   // Row-level security limits every query below to this user's own rows.
@@ -28,6 +28,7 @@ export async function POST(req: Request) {
   const { data: recent } = await supabase.from("messages").select("*").eq("council_id", council.id).order("id", { ascending: false }).limit(60);
   const history = ((recent as Msg[]) || []).reverse();
 
+  const { data: prof } = await supabase.from("profiles").select("about").maybeSingle<{ about: string }>();
   const since = new Date(Date.now() - 864e5).toISOString();
   const { count } = await supabase.from("usage").select("id", { count: "exact", head: true }).gte("created_at", since);
   let used = count ?? 0;
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
       const emit = (e: ChatEvent) => { try { controller.enqueue(enc.encode(JSON.stringify(e) + "\n")); } catch { /* client went away */ } };
       try {
         await runTurn({
-          action, text: body.text, who: body.who, council, bots, history, llm: geminiLLM(), signal: ctl.signal, emit,
+          action, about: prof?.about, text: body.text, who: body.who, council, bots, history, llm: geminiLLM(), signal: ctl.signal, emit,
           save: async (m) => {
             const { data, error } = await supabase.from("messages").insert({ ...m, council_id: council.id }).select().single<Msg>();
             if (error || !data) throw new Error("save failed: " + error?.message);

@@ -18,7 +18,7 @@ function fakeLLM(o: { crisis?: boolean; speakers?: string[]; refuse?: string; fa
     async summarize() { return { summary: "S", agreements: [], disagreements: [], options: [], nextSteps: [], disclaimer: "" }; },
     async draftCouncil() { return { name: "N", purpose: "P", bots: [] }; },
     async writePersona() { return { tagline: "T", persona: "P" }; },
-    async draftBot() { return { name: "N", tagline: "T", persona: "P", style: "brief" as const }; },
+    async draftBot() { return { name: "N", tagline: "T", persona: "P", style: "brief" as const, avatar: "🙂" }; },
   };
   return { llm, calls };
 }
@@ -120,5 +120,30 @@ describe("council size", () => {
     const { botFromDescriptionPrompt } = await import("@/lib/council");
     const p = botFromDescriptionPrompt("someone who survived a divorce with kids", "Co-parenting council");
     expect(p).toContain("survived a divorce"); expect(p).toContain("Co-parenting council"); expect(p).toMatch(/licensed/);
+  });
+});
+
+describe("about me and review round", () => {
+  it("about-me text reaches every bot's instructions", async () => {
+    const f = fakeLLM(); const r = run({ llm: f.llm, about: "I'm 34, two kids, care for my mum" }); await r.p;
+    expect(f.calls.every((c) => c.system.includes("care for my mum"))).toBe(true);
+  });
+  it("no about-me section when the profile is empty", async () => {
+    const f = fakeLLM(); const r = run({ llm: f.llm }); await r.p;
+    expect(f.calls[0].system).not.toContain("SHARED ABOUT THEMSELVES");
+  });
+  it("review round: every bot reviews, then a summary is saved", async () => {
+    const hist: Msg[] = [{ role: "user", content: "hi" }, { role: "bot", bot_id: "a", bot_name: "Pragmatist", content: "do X" }, { role: "bot", bot_id: "b", bot_name: "Optimist", content: "do Y" }];
+    const f = fakeLLM(); const r = run({ llm: f.llm, action: "review", history: [...hist] }); await r.p;
+    expect(f.calls.length).toBe(3); expect(f.calls[0].prompt).toContain("REVIEW ROUND");
+    expect(r.saved.at(-1)?.role).toBe("summary"); expect(r.spent()).toBe(4);
+  });
+  it("review round needs something to review", async () => {
+    const f = fakeLLM(); const r = run({ llm: f.llm, action: "review" }); await r.p;
+    expect(r.events[0]).toMatchObject({ t: "error", code: "empty" });
+  });
+  it("cleanDraft keeps a short emoji avatar", () => {
+    const d = cleanDraft({ name: "N", purpose: "", bots: [{ name: "A", tagline: "", persona: "p", style: "brief", avatar: "🧭🧭🧭 long" }] });
+    expect([...d.bots[0].avatar!].length).toBeLessThanOrEqual(2);
   });
 });

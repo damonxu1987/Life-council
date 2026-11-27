@@ -10,7 +10,7 @@ export interface LLM {
   summarize(prompt: string, signal: AbortSignal): Promise<Summary>;
   draftCouncil(prompt: string, signal: AbortSignal): Promise<CouncilDraft>;
   writePersona(prompt: string, signal: AbortSignal): Promise<{ tagline: string; persona: string }>;
-  draftBot(prompt: string, signal: AbortSignal): Promise<{ name: string; tagline: string; persona: string; style: "brief" | "balanced" | "detailed" }>;
+  draftBot(prompt: string, signal: AbortSignal): Promise<{ name: string; tagline: string; persona: string; style: "brief" | "balanced" | "detailed"; avatar?: string }>;
 }
 
 // GEMINI_MODEL answers Balanced and Deep bots and writes summaries.
@@ -33,10 +33,10 @@ const SummarySchema = z.object({
 
 const DraftSchema = z.object({
   name: z.string(), purpose: z.string(),
-  bots: z.array(z.object({ name: z.string(), tagline: z.string(), persona: z.string(), style: z.enum(["brief", "balanced", "detailed"]) })).min(1).max(6),
+  bots: z.array(z.object({ name: z.string(), tagline: z.string(), persona: z.string(), style: z.enum(["brief", "balanced", "detailed"]), avatar: z.string().optional() })).min(1).max(6),
 });
 const PersonaSchema = z.object({ tagline: z.string(), persona: z.string() });
-const BotSchema = z.object({ name: z.string(), tagline: z.string(), persona: z.string(), style: z.enum(["brief", "balanced", "detailed"]) });
+const BotSchema = z.object({ name: z.string(), tagline: z.string(), persona: z.string(), style: z.enum(["brief", "balanced", "detailed"]), avatar: z.string().optional() });
 
 // Some models don't accept every thinking level. If the request is rejected for that, retry once without it.
 async function withThinkingFallback<T>(cfg: GenerateContentConfig, run: (c: GenerateContentConfig) => Promise<T>): Promise<T> {

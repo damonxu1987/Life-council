@@ -18,7 +18,8 @@ export async function POST(req: Request) {
       const description = String(body.description || "").trim().slice(0, 2000);
       if (description.length < 8) return Response.json({ code: "bad_request", message: "Describe what you want to talk through in a sentence or two." }, { status: 400 });
       await g.supabase.from("usage").insert({ kind: "assist" });
-      const draft = cleanDraft(await llm.draftCouncil(councilDraftPrompt(description), req.signal));
+      const { data: prof } = await g.supabase.from("profiles").select("about").maybeSingle<{ about: string }>();
+      const draft = cleanDraft(await llm.draftCouncil(councilDraftPrompt(description, prof?.about), req.signal));
       return Response.json({ draft });
     }
     if (body?.action === "bot") {

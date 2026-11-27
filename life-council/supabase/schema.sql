@@ -10,6 +10,7 @@ create table if not exists public.bots (
   color text not null default '#2f7fd8' check (color ~ '^#[0-9a-fA-F]{6}$'),
   style text not null default 'balanced' check (style in ('brief','balanced','detailed')),
   tier text not null default 'default' check (tier in ('quick','default','complex')),
+  avatar text not null default '' check (char_length(avatar) <= 8),
   created_at timestamptz not null default now()
 );
 
@@ -50,7 +51,15 @@ create table if not exists public.usage (
 );
 create index if not exists usage_user_idx on public.usage (user_id, created_at);
 
+-- Optional private profile ("About me") that every bot takes into account.
+create table if not exists public.profiles (
+  user_id uuid primary key default auth.uid() references auth.users on delete cascade,
+  about text not null default '' check (char_length(about) <= 1500),
+  updated_at timestamptz not null default now()
+);
+
 alter table public.bots enable row level security;
+alter table public.profiles enable row level security;
 alter table public.councils enable row level security;
 alter table public.messages enable row level security;
 alter table public.usage enable row level security;
@@ -65,3 +74,5 @@ drop policy if exists "read own usage" on public.usage;
 create policy "read own usage" on public.usage for select to authenticated using (user_id = (select auth.uid()));
 drop policy if exists "add own usage" on public.usage;
 create policy "add own usage" on public.usage for insert to authenticated with check (user_id = (select auth.uid()));
+drop policy if exists "own profile" on public.profiles;
+create policy "own profile" on public.profiles for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));

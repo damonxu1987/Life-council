@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { supabaseBrowser } from "@/lib/supabase/client";
 import type { Bot, BotDraft, Council, CouncilDraft, Style, Tier } from "@/lib/types";
 import { BIG_COUNCIL, defaultMode } from "@/lib/council";
+import { PACKS } from "@/lib/packs";
 
 export const COLORS = ["#2f7fd8", "#e88a10", "#6b5bd6", "#d93b72", "#8a6a3b", "#3d4a52", "#2a9d8f", "#c2410c", "#4d7c0f", "#0891b2"];
 const EXAMPLES = [
@@ -41,9 +42,15 @@ export default function Wizard({ sb, bots, onCreated, onManual, onStarter }: {
       if (!res.ok || !j.draft) { setErr(j.message || "Couldn't design a council. Try again."); setStage("describe"); return; }
       const dr = j.draft as CouncilDraft;
       setName(dr.name); setPurpose(dr.purpose);
-      setDrafts(dr.bots.map((b, i) => ({ ...b, key: ++keyN.current, color: COLORS[i % COLORS.length], tier: "default" })));
+      setDrafts(dr.bots.map((b, i) => ({ ...b, key: ++keyN.current, color: COLORS[i % COLORS.length], tier: "default" as Tier })));
       setStage("review");
     } catch { setErr("Connection lost. Try again."); setStage("describe"); }
+  }
+  function usePack(id: string) {
+    const p = PACKS.find((x) => x.id === id); if (!p) return;
+    setErr(""); setName(p.name + " council"); setPurpose(p.purpose);
+    setDrafts(p.bots.map((b) => ({ ...b, key: ++keyN.current, tier: "default" as Tier })));
+    setStage("review");
   }
   const upd = (k: number, patch: Partial<Draft>) => setDrafts((ds) => ds.map((d) => (d.key === k ? { ...d, ...patch } : d)));
   const addBlank = () => setDrafts((ds) => [...ds, { key: ++keyN.current, name: "", tagline: "", persona: "", style: "balanced", tier: "default", color: COLORS[ds.length % COLORS.length] }]);
@@ -56,7 +63,7 @@ export default function Wizard({ sb, bots, onCreated, onManual, onStarter }: {
     setSaving(true); setErr("");
     let newBots: Bot[] = [];
     if (ready.length) {
-      const { data, error } = await sb.from("bots").insert(ready.map((d) => ({ name: d.name.trim().slice(0, 30), tagline: d.tagline.trim().slice(0, 60), persona: d.persona.trim().slice(0, 2000), color: d.color, style: d.style, tier: d.tier }))).select();
+      const { data, error } = await sb.from("bots").insert(ready.map((d) => ({ name: d.name.trim().slice(0, 30), tagline: d.tagline.trim().slice(0, 60), persona: d.persona.trim().slice(0, 2000), color: d.color, style: d.style, tier: d.tier, avatar: (d.avatar || "").slice(0, 8) }))).select();
       if (error || !data) { setSaving(false); setErr("Couldn't save the bots: " + (error?.message || "unknown error")); return; }
       newBots = data as Bot[];
     }
@@ -85,6 +92,13 @@ export default function Wizard({ sb, bots, onCreated, onManual, onStarter }: {
       ) : (
         <>
           <div className="chips" style={{ marginTop: 14 }}>{EXAMPLES.map((x) => <button key={x} type="button" className="pill" onClick={() => setDesc(x)}>{x}</button>)}</div>
+          <div className="packs-head">Or start from a ready-made pack</div>
+          <div className="packs">{PACKS.map((p) => (
+            <button key={p.id} type="button" className="pack" onClick={() => usePack(p.id)}>
+              <span className="pemoji" aria-hidden>{p.emoji}</span><b>{p.name}</b><small>{p.blurb}</small>
+              <span className="pbots">{p.bots.map((b) => <span key={b.name} className="av sm" style={{ background: b.color }} title={b.name}>{b.avatar || b.name[0]}</span>)}</span>
+            </button>))}
+          </div>
           <p className="alt">or <button type="button" onClick={onManual}>build a council by hand</button>{onStarter && <> · <button type="button" onClick={onStarter}>use the 7 starter bots</button></>}</p>
         </>
       )}
@@ -103,7 +117,7 @@ export default function Wizard({ sb, bots, onCreated, onManual, onStarter }: {
           <div key={d.key} className="bcard" style={{ borderTopColor: d.color }}>
             <div className="bc-top">
               <button type="button" className="av" style={{ background: d.color }} title="Change colour" aria-label="Change colour"
-                onClick={() => upd(d.key, { color: COLORS[(COLORS.indexOf(d.color) + 1) % COLORS.length] })}>{(d.name || "?")[0].toUpperCase()}</button>
+                onClick={() => upd(d.key, { color: COLORS[(COLORS.indexOf(d.color) + 1) % COLORS.length] })}>{d.avatar || (d.name || "?")[0].toUpperCase()}</button>
               <input value={d.name} maxLength={30} placeholder="Name" aria-label="Bot name" onChange={(e) => upd(d.key, { name: e.target.value })} />
               <button type="button" className="x" aria-label={`Remove ${d.name || "bot"}`} onClick={() => setDrafts((ds) => ds.filter((x) => x.key !== d.key))}>Remove</button>
             </div>
