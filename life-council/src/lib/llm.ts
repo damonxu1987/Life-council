@@ -18,9 +18,9 @@ export interface LLM {
 const MAIN = () => process.env.GEMINI_MODEL || "gemini-3.8-flash";
 const FAST = () => process.env.GEMINI_MODEL_FAST || MAIN();
 const route = (tier: Tier) =>
-  tier === "quick" ? { model: FAST(), level: ThinkingLevel.MINIMAL }
+  tier === "quick" ? { model: FAST(), level: ThinkingLevel.LOW }
   : tier === "complex" ? { model: MAIN(), level: ThinkingLevel.HIGH }
-  : { model: MAIN(), level: ThinkingLevel.MINIMAL }; // chat replies don't need a reasoning pass; it only delays the first word
+  : { model: MAIN(), level: ThinkingLevel.LOW }; // LOW: live timings with MINIMAL were slow (suspected rejection then fallback to default thinking); the fallback now logs a warning
 
 const BLOCKED = new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"]);
 
@@ -43,6 +43,7 @@ async function withThinkingFallback<T>(cfg: GenerateContentConfig, run: (c: Gene
   try { return await run(cfg); }
   catch (e) {
     if (e instanceof ApiError && e.status === 400 && cfg.thinkingConfig && /thinking/i.test(e.message)) {
+      console.warn(`[timing] thinking level ${cfg.thinkingConfig.thinkingLevel} rejected by the model; retrying without it (slower): ${e.message.slice(0, 120)}`);
       const { thinkingConfig: _drop, ...rest } = cfg; return run(rest);
     }
     throw e;
@@ -76,7 +77,7 @@ export function geminiLLM(): LLM {
       return { text: text.trim(), refused: refused && !text.trim() };
     },
     async pick(prompt, signal) {
-      return (await json(FAST(), ThinkingLevel.MINIMAL, prompt, PickSchema, 300, signal)) ?? { crisis: false, speakers: [] };
+      return (await json(FAST(), ThinkingLevel.LOW, prompt, PickSchema, 300, signal)) ?? { crisis: false, speakers: [] };
     },
     async summarize(prompt, signal) {
       const s = await json(MAIN(), ThinkingLevel.HIGH, prompt, SummarySchema, 16000, signal);

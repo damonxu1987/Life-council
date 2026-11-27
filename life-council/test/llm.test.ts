@@ -42,10 +42,10 @@ describe("gemini llm", () => {
     expect(s.body.systemInstruction.parts[0].text).toBe("SYS"); expect(s.body.generationConfig.thinkingConfig.thinkingLevel).toBe("HIGH");
     expect(s.body.generationConfig.maxOutputTokens).toBe(100);
   });
-  it("fast tier uses the fast model with minimal thinking", async () => {
+  it("fast tier uses the fast model with low thinking", async () => {
     mode = "ok"; seen.length = 0;
     await (await llm()).stream({ system: "S", prompt: "P", tier: "quick", maxTokens: 50, signal: sig(), onText: () => {} });
-    expect(seen[0].url).toContain("models/fast-model:"); expect(seen[0].body.generationConfig.thinkingConfig.thinkingLevel).toBe("MINIMAL");
+    expect(seen[0].url).toContain("models/fast-model:"); expect(seen[0].body.generationConfig.thinkingConfig.thinkingLevel).toBe("LOW");
   });
   it("a safety block is reported as a refusal", async () => {
     mode = "blocked"; const r = await (await llm()).stream({ system: "S", prompt: "P", tier: "default", maxTokens: 50, signal: sig(), onText: () => {} });
