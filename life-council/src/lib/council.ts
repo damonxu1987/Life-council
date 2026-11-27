@@ -16,6 +16,7 @@ export function transcript(history: Msg[], n = 40): string {
   return history.filter((m) => m.role !== "note").slice(-n).map((m) =>
     m.role === "user" ? `You (the human): ${m.content}`
     : m.role === "summary" ? `[Summary posted]: ${m.data?.summary?.summary ?? m.content}`
+    : m.role === "host" ? `Moderator (asking the human): ${m.content}`
     : `${m.bot_name || "A bot"}: ${m.content}`).join("\n\n");
 }
 
@@ -57,7 +58,7 @@ CONVERSATION:
 ${transcript(history, 60)}`;
 
 export interface TurnInput {
-  action: "send" | "more" | "summarize" | "review";
+  action: "send" | "more" | "summarize" | "review" | "ask";
   about?: string;
   region?: string;
   log?: (line: string) => void;
@@ -104,9 +105,50 @@ async function botTurn(b: Bot, task: string, i: TurnInput, members: Bot[], gate?
   } finally { i.signal.removeEventListener("abort", onAbort); }
 }
 
+export const MODERATOR = { id: "host", name: "Moderator", color: "#0e4f5c", avatar: "🎙️" } as const;
+
+export function hostSystem(c: Council, members: Bot[], about?: string, region?: string): string {
+  return [
+    `You are the Moderator of a council of advisor bots called "${c.name}" on Life Council. The advisors are: ${members.map((b) => `${b.name} (${b.tagline || "advisor"})`).join("; ")}.`,
+    c.purpose ? `Purpose of this council: ${c.purpose}` : "",
+    `\nYOUR ONLY JOB is to sharpen the human's thinking by asking them questions. You never give advice, opinions or recommendations, and you never summarise.`,
+    `Ask 1 to 3 short, specific questions that would most change the decision or reveal what the person really wants: an important fact nobody knows yet, a trade-off they haven't ranked, a hidden assumption, or a gut-check ("If X were taken off the table, would you still...?"). Build on what the advisors just said, and where they disagree, ask the human to choose between their positions by name.`,
+    `Format: one short lead-in line at most, then the questions as a numbered list. Under 70 words. Plain, modern, friendly language.`,
+    localContext(region),
+    about?.trim() ? `\nWhat the human has shared about themselves (don't ask about things already answered here):\n${about.trim().slice(0, 1500)}` : "",
+  ].filter(Boolean).join("\n");
+}
+
+// The Moderator asks the human questions. Streams like a bot, saved with role "host".
+async function hostTurn(i: TurnInput, members: Bot[]): Promise<void> {
+  if (i.signal.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
+  await i.spend("reply");
+  i.emit({ t: "start", botId: MODERATOR.id, name: MODERATOR.name });
+  let partial = "";
+  try {
+    const r = await i.llm.stream({
+      system: hostSystem(i.council, members, i.about, i.region), tier: "default", maxTokens: 1500, signal: i.signal,
+      prompt: `CONVERSATION SO FAR (oldest first):\n${transcript(i.history) || "(empty)"}\n\nNow ask the human your questions.`,
+      onText: (d) => { partial += d; i.emit({ t: "delta", text: d }); },
+    });
+    if (r.refused || !r.text) return;
+    const saved = await i.save({ role: "host", bot_name: MODERATOR.name, content: r.text });
+    i.history.push(saved); i.emit({ t: "end", msg: saved });
+  } catch (e) {
+    if (partial.trim()) { const saved = await i.save({ role: "host", bot_name: MODERATOR.name, content: partial.trim() + " …" }); i.history.push(saved); i.emit({ t: "end", msg: saved }); }
+    throw e;
+  }
+}
+const wantsHost = (i: TurnInput) => !i.council.direct && i.council.host !== false;
+
 export async function runTurn(i: TurnInput): Promise<void> {
   const members = i.council.member_ids.map((id) => i.bots[id]).filter(Boolean);
   if (!members.length) { i.emit({ t: "error", code: "no_bots", message: "This council has no bots. Use Edit to seat some." }); return; }
+
+  if (i.action === "ask") {
+    if (i.council.direct) { i.emit({ t: "error", code: "empty", message: "The Moderator is only in group councils." }); return; }
+    await hostTurn(i, members); return;
+  }
 
   if (i.action === "review") {
     const lastUser = i.history.map((m) => m.role).lastIndexOf("user");
@@ -133,6 +175,7 @@ export async function runTurn(i: TurnInput): Promise<void> {
     if (!i.history.some((m) => m.role === "user")) { i.emit({ t: "error", code: "empty", message: "Send a message first, then let them keep talking." }); return; }
     if (i.council.direct) { await botTurn(members[0], `Continue the conversation as ${members[0].name}: add a further thought, a question for the human, or a different angle.`, i, members); return; }
     for (const b of members) await botTurn(b, "The human is letting the bots talk among themselves. Respond to what the OTHER bots just said: build on it, push back, or change your mind, addressing them by name. Don't repeat yourself.", i, members);
+    if (wantsHost(i)) await hostTurn(i, members);
     return;
   }
 
@@ -164,6 +207,7 @@ export async function runTurn(i: TurnInput): Promise<void> {
     if (k === 0 && firstRun) { await firstRun; continue; }
     await botTurn(who[k], task(who[k], who.length), i, members);
   }
+  if (wantsHost(i)) await hostTurn(i, members);
 }
 
 // ---------- AI helpers for building councils and bots ----------

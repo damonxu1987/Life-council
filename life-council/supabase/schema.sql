@@ -22,6 +22,7 @@ create table if not exists public.councils (
   member_ids uuid[] not null default '{}',
   mode text not null default 'auto',
   direct boolean not null default false,
+  host boolean not null default true,
   created_at timestamptz not null default now(),
   last_message_at timestamptz not null default now()
 );
@@ -30,7 +31,7 @@ create table if not exists public.messages (
   id bigint generated always as identity primary key,
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
   council_id uuid not null references public.councils on delete cascade,
-  role text not null check (role in ('user','bot','summary','note')),
+  role text not null check (role in ('user','bot','summary','note','host')),
   bot_id uuid,
   bot_name text,
   content text not null default '' check (char_length(content) <= 8000),

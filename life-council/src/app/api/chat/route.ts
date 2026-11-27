@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   if (!process.env.GEMINI_API_KEY) return bad("server_key", "The app's AI key isn't set up yet. Tell the app owner.", 500);
 
   const body = await req.json().catch(() => null) as { councilId?: string; action?: string; text?: string; who?: string } | null;
-  const action = body?.action === "more" || body?.action === "summarize" || body?.action === "review" ? body.action : "send";
+  const action = body?.action === "more" || body?.action === "summarize" || body?.action === "review" || body?.action === "ask" ? body.action : "send";
   if (!body?.councilId) return bad("bad_request", "Missing council.", 400);
 
   // Row-level security limits every query below to this user's own rows. Independent reads run in parallel.

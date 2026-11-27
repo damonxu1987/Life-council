@@ -5,12 +5,13 @@ import type { Bot, ChatEvent, Council, Msg } from "@/lib/types";
 
 const mk = (id: string, name: string, extra: Partial<Bot> = {}): Bot => ({ id, name, tagline: name + " tag", persona: name + " persona", color: "#000000", style: "balanced", tier: "default", ...extra });
 const B = [mk("a", "Pragmatist"), mk("b", "Optimist"), mk("c", "Skeptic", { tier: "quick" })];
-const council = (x: Partial<Council> = {}): Council => ({ id: "c1", name: "Life", purpose: "Big choices", member_ids: ["a", "b", "c"], mode: "all", direct: false, ...x });
+const council = (x: Partial<Council> = {}): Council => ({ id: "c1", name: "Life", purpose: "Big choices", member_ids: ["a", "b", "c"], mode: "all", direct: false, host: false, ...x });
 
 function fakeLLM(o: { crisis?: boolean; speakers?: string[]; refuse?: string; failOn?: string } = {}) {
   const calls: StreamArgs[] = [];
   const llm: LLM = {
     async stream(a) { calls.push(a); const name = a.system.match(/^You are ([^,]+),/)![1];
+      if (a.system.startsWith("You are the Moderator")) { const t = "1. What matters most?"; a.onText(t); return { text: t, refused: false }; }
       if (o.failOn === name) { a.onText("partial words"); throw Object.assign(new Error("x"), { name: "AbortError" }); }
       if (o.refuse === name) return { text: "", refused: true };
       const t = `${name} says hi`; a.onText(t); return { text: t, refused: false }; },
@@ -178,5 +179,23 @@ describe("Singapore context and speed", () => {
     await new Promise((x) => setTimeout(x, 10)); releasePick({ crisis: true, speakers: [] }); await r.p;
     expect(r.saved.filter((m) => m.role === "bot").length).toBe(0); expect(r.saved.at(-1)?.data?.alert).toBe(true);
     expect(r.events.some((e) => e.t === "delta" || e.t === "start")).toBe(false);
+  });
+});
+
+describe("Moderator", () => {
+  it("asks the human questions after the bots reply", async () => {
+    const f = fakeLLM(); const r = run({ llm: f.llm, council: council({ host: true }) }); await r.p;
+    expect(r.saved.map((m) => m.role)).toEqual(["user", "bot", "bot", "bot", "host"]);
+    const hostCall = f.calls.at(-1)!; expect(hostCall.system).toMatch(/never give advice/); expect(hostCall.prompt).toContain("Optimist: Optimist says hi");
+  });
+  it("is skipped when switched off and in 1:1 chats", async () => {
+    let f = fakeLLM(); let r = run({ llm: f.llm, council: council({ host: false }) }); await r.p;
+    expect(r.saved.some((m) => m.role === "host")).toBe(false);
+    f = fakeLLM(); r = run({ llm: f.llm, council: council({ host: true, direct: true, member_ids: ["a"] }) }); await r.p;
+    expect(r.saved.some((m) => m.role === "host")).toBe(false);
+  });
+  it("'ask' runs only the Moderator", async () => {
+    const f = fakeLLM(); const r = run({ llm: f.llm, action: "ask", council: council({ host: true }), history: [{ role: "user", content: "hi" }] }); await r.p;
+    expect(f.calls.length).toBe(1); expect(r.saved[0].role).toBe("host");
   });
 });
