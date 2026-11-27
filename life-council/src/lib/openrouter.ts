@@ -1,7 +1,7 @@
 // OpenRouter access (one key for Claude, GPT, Gemini, Grok, DeepSeek, Llama and more). Server only.
 // Docs: https://openrouter.ai/docs (OpenAI-compatible chat completions with SSE streaming).
 
-import { pickModels } from "./fit";
+import { pickModels, pickPremium } from "./fit";
 
 export class OpenRouterError extends Error {
   constructor(public status: number, message: string) { super(message); this.name = "OpenRouterError"; }
@@ -43,7 +43,7 @@ export async function listOpenRouterModels(): Promise<ORModel[]> {
     const per: Record<string, number> = {};
     picked = picked.sort((a, b) => b.created - a.created).filter((m) => (per[m.vendor] = (per[m.vendor] || 0) + 1) <= 5);
     // Always offer the cost-efficient model each bot family is auto-matched to.
-    const auto = Object.values(pickModels(all, Number(process.env.OPENROUTER_AUTO_MAX_PRICE) || 6));
+    const auto = [...Object.values(pickModels(all, Number(process.env.OPENROUTER_AUTO_MAX_PRICE) || 6)), ...Object.values(pickModels(all, 1.5)), pickPremium(all)];
     picked = [...picked, ...all.filter((m) => auto.includes(m.id) && !picked.some((p) => p.id === m.id))];
   }
   return picked.sort((a, b) => a.vendor.localeCompare(b.vendor) || a.name.localeCompare(b.name))

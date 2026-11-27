@@ -79,3 +79,43 @@ export function pickModels(models: PriceInfo[], maxPrice = 6): Partial<Record<Fi
 }
 
 export const modelForFit = (fit: Fit | undefined, picks: Partial<Record<Fit, string>> | undefined) => (fit && picks?.[fit]) || "";
+
+// The best mid-tier Claude (e.g. Sonnet) for the one bot the "Quality" preset upgrades: the dearest non-flagship under maxPrice.
+export function pickPremium(models: PriceInfo[], maxPrice = 16): string {
+  const ok = models.filter((m) => m.id.startsWith("anthropic/") && !m.id.includes(":") && m.completionPerM >= 0.01 && m.completionPerM <= maxPrice && !TOO_BIG.test(m.id.split("/")[1] || ""));
+  return ok.sort((a, b) => b.completionPerM - a.completionPerM || (b.created || 0) - (a.created || 0))[0]?.id || "";
+}
+
+export type Preset = "budget" | "balanced" | "quality";
+export interface PresetPicks { picks?: Partial<Record<Fit, string>>; cheap?: Partial<Record<Fit, string>>; premium?: string }
+export const PRESETS: { id: Preset; label: string; blurb: string }[] = [
+  { id: "budget", label: "Budget", blurb: "Gemini + DeepSeek + Grok fast. Cheapest, still varied." },
+  { id: "balanced", label: "Balanced", blurb: "Each bot on the family that suits it, all small models." },
+  { id: "quality", label: "Quality", blurb: "Balanced, plus your key critic or listener on a stronger Claude." },
+];
+const KEY_BOT = /(skeptic|sceptic|critic|devil|empath|listen|feeling|coach|care\b|risk)/i;
+
+// Works out every bot's model for a preset. Returns bot id -> model id ("" = Gemini).
+export function presetPlan<T extends { id: string; name?: string; tagline?: string; persona?: string }>(preset: Preset, bots: T[], p: PresetPicks): Record<string, string> {
+  const fits = balanceFits(bots);
+  const out: Record<string, string> = {};
+  if (preset === "budget") {
+    let alt = 0;
+    fits.forEach((b) => {
+      if (b.fit === "gemini") { out[b.id] = ""; return; }
+      const fam: Fit = b.fit === "grok" || b.fit === "deepseek" ? b.fit : alt++ % 2 === 0 ? "deepseek" : "grok";
+      out[b.id] = p.cheap?.[fam] || p.picks?.[fam] || "";
+    });
+    return out;
+  }
+  fits.forEach((b) => { out[b.id] = b.fit === "gemini" ? "" : p.picks?.[b.fit] || ""; });
+  if (preset === "quality" && p.premium) {
+    const text = (b: { name?: string; tagline?: string; persona?: string }) => `${b.name || ""} ${b.tagline || ""} ${b.persona || ""}`;
+    const key = fits.find((b) => b.fit === "claude" && KEY_BOT.test(text(b))) || fits.find((b) => b.fit === "claude") || fits.find((b) => b.fit !== "gemini" && KEY_BOT.test(text(b))) || fits.find((b) => b.fit !== "gemini");
+    if (key) out[key.id] = p.premium;
+  }
+  return out;
+}
+
+// Rough cost of one reply in US$: ~3,000 tokens in (persona + recent chat), ~300 out. Gemini bots count as 0 here (billed by Google).
+export function replyCost(m?: { promptPerM: number; completionPerM: number }) { return m ? (3000 * m.promptPerM + 300 * m.completionPerM) / 1e6 : 0; }

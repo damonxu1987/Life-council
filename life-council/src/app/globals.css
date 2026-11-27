@@ -361,3 +361,30 @@ select.pill{appearance:none;padding-right:28px;background:url("data:image/svg+xm
 .jbtns{display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:600px){.vrow{grid-template-columns:22px minmax(0,1fr) auto 36px auto}.vc{display:none}.jrow{flex-direction:column}.jbtns{justify-content:flex-start}}
 .fitwhy{font-size:12px;margin:2px 2px 0}
+/* Advisors sheet: presets, member rows */
+.advhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.linkbtn{background:none;border:0;color:var(--acc);font-size:14px;padding:6px 2px;cursor:pointer}
+.sheet .lab{display:block;font-size:13px;font-weight:600;color:var(--mut);margin:4px 0 8px}
+.presets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.preset{display:flex;flex-direction:column;gap:4px;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);cursor:pointer}
+.preset small{font-size:12px;color:var(--mut);line-height:1.35}
+.preset .pcost{font-size:12px;font-weight:600;color:var(--ink);margin-top:auto}
+.preset.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.preset:disabled{opacity:.6}
+.advlist{display:flex;flex-direction:column;gap:6px}
+.adv{display:flex;align-items:center;gap:10px;padding:8px 6px 8px 8px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.advmain{flex:1;display:flex;flex-direction:column;gap:2px}
+.advmain small{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.advmain select{margin-top:4px;font-size:13px;padding:6px 8px;border-radius:10px;max-width:100%}
+.advbtns{display:flex;gap:2px}
+.addpill{padding-left:4px}
+@media (max-width:560px){.presets{grid-template-columns:1fr}.preset{flex-direction:row;flex-wrap:wrap;align-items:baseline;column-gap:8px}.preset small{flex-basis:100%;order:3}.preset .pcost{margin-left:auto;margin-top:0}.advbtns{flex-direction:column}}
+/* Sidebar bots: fold, find, council members marked */
+.fold{display:inline-flex;align-items:center;gap:2px}
+.fold small{font-weight:400;color:var(--mut);margin-left:4px}
+.chevbtn{background:none;border:0;padding:4px 4px 4px 0;color:var(--mut);cursor:pointer;min-width:22px}
+.chev{display:inline-block;transition:transform .15s;font-size:15px;line-height:1}
+.chev.open{transform:rotate(90deg)}
+.sidefind{width:calc(100% - 16px);margin:2px 8px 6px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px}
+.rowitem.inc .item::after{content:"";width:6px;height:6px;border-radius:3px;background:var(--acc);flex:none;margin-left:2px}
+.seeall{background:none;border:0;color:var(--acc);font-size:13px;padding:6px 12px;cursor:pointer;text-align:left}

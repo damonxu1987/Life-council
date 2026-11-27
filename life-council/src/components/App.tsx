@@ -1,6 +1,6 @@
 "use client";
 import { byVendor, loadModels, priceLabel, type ModelsInfo } from "@/lib/models-client";
-import { FITS, modelForFit, type Fit } from "@/lib/fit";
+import { FITS, modelForFit, presetPlan, PRESETS, replyCost, type Fit } from "@/lib/fit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Bot, ChatEvent, Council, Decision, Doc, Msg, Style, Tier, Vote } from "@/lib/types";
@@ -21,10 +21,10 @@ const TEMPLATES: Omit<Bot, "id" | "tier">[] = [
 const STARTERS = ["Should I move to a new city for a job?", "How do I tell a friend I'm hurt without ruining things?", "I want to change careers at 35. Where do I start?"];
 
 type Item = Msg | { role: "error"; head: string; content: string; key: number } | { role: "info"; content: string; key: number };
-type Sheet = null | { kind: "bot"; bot?: Bot; draft?: Partial<Bot>; then?: (id: string) => void } | { kind: "council"; council?: Council; preselect?: string[] };
+type Sheet = null | { kind: "bot"; bot?: Bot; draft?: Partial<Bot>; then?: (id: string) => void } | { kind: "council"; council?: Council; preselect?: string[] } | { kind: "advisors" };
 
 const Icon = ({ d }: { d: string }) => <svg className="i" viewBox="0 0 24 24" aria-hidden><path d={d} /></svg>;
-const IC = { plus: "M12 5v14M5 12h14", up: "M12 19V5M6 11l6-6 6 6", menu: "M4 7h16M4 12h16M4 17h16", edit: "M4 20h4L19 9l-4-4L4 16z", chat: "M5 18l-1 3 4-2h9a3 3 0 003-3V7a3 3 0 00-3-3H7a3 3 0 00-3 3v8a3 3 0 001 2.2", sum: "M5 6h14M5 12h10M5 18h6", compose: "M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z", dots: "M12 5h.01M12 12h.01M12 19h.01", mic: "M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5 11a7 7 0 0014 0M12 18v3", copy: "M9 9h10v10H9zM5 15V5h10", check: "M5 12l5 5L20 7", review: "M9 11l2 2 4-4M4 5h16v11H8l-4 4z", ask: "M9.1 9a3 3 0 015.8 1c0 2-3 3-3 3M12 17h.01M12 22a10 10 0 100-20 10 10 0 000 20z", debate: "M4 6h7v6H7l-3 3zM20 10h-7v6h4l3 3zM11 9h2", clip: "M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7", book: "M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 5v16M8 7h7", trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3", speak: "M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13", stopc: "M6 6h12v12H6z", reply: "M10 9V5l-7 7 7 7v-4c5 0 8 1.5 10 5-1-5-4-10-10-11z" };
+const IC = { people: "M9 11a3 3 0 100-6 3 3 0 000 6zM3 20a6 6 0 0112 0M16 11a3 3 0 100-6M18 20a6 6 0 00-3-5.2", minus: "M5 12h14", plus: "M12 5v14M5 12h14", up: "M12 19V5M6 11l6-6 6 6", menu: "M4 7h16M4 12h16M4 17h16", edit: "M4 20h4L19 9l-4-4L4 16z", chat: "M5 18l-1 3 4-2h9a3 3 0 003-3V7a3 3 0 00-3-3H7a3 3 0 00-3 3v8a3 3 0 001 2.2", sum: "M5 6h14M5 12h10M5 18h6", compose: "M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z", dots: "M12 5h.01M12 12h.01M12 19h.01", mic: "M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5 11a7 7 0 0014 0M12 18v3", copy: "M9 9h10v10H9zM5 15V5h10", check: "M5 12l5 5L20 7", review: "M9 11l2 2 4-4M4 5h16v11H8l-4 4z", ask: "M9.1 9a3 3 0 015.8 1c0 2-3 3-3 3M12 17h.01M12 22a10 10 0 100-20 10 10 0 000 20z", debate: "M4 6h7v6H7l-3 3zM20 10h-7v6h4l3 3zM11 9h2", clip: "M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7", book: "M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 5v16M8 7h7", trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3", speak: "M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13", stopc: "M6 6h12v12H6z", reply: "M10 9V5l-7 7 7 7v-4c5 0 8 1.5 10 5-1-5-4-10-10-11z" };
 const Av = ({ b, sm, lg }: { b: Pick<Bot, "name" | "color"> & { avatar?: string }; sm?: boolean; lg?: boolean }) => <span className={"av" + (sm ? " sm" : "") + (lg ? " lg" : "") + (b.avatar ? " emo" : "")} style={{ background: b.color }}>{b.avatar || (b.name || "?")[0].toUpperCase()}</span>;
 const EMOJIS = ["🧭", "💼", "💰", "🛡️", "🔍", "💛", "🎯", "🌱", "🏅", "🧪", "🤝", "⚓", "☕", "🌏", "🏠", "📋", "🏺", "🦉", "🦁", "🐢", "🌙", "🔥", "🎨", "📚", "⚖️", "🧘", "👵", "👴", "🧒", "🤖"];
 
@@ -61,6 +61,34 @@ export default function App({ email, limit }: { email: string; limit: number }) 
   const { speech, listening, toggle: toggleMic } = useSpeech(text, setText);
   // App shortcut "New council" opens /?new=1
   useEffect(() => { if (new URLSearchParams(window.location.search).get("new") === "1") { setWiz(true); window.history.replaceState(null, "", "/"); } }, []);
+  // Phone/PWA back button: close the top layer (dialog, menu, sidebar, page) instead of leaving the app.
+  // A guard history entry is kept on top; each back press is handled here and the guard is put back.
+  const backRef = useRef<() => void>(() => {});
+  backRef.current = () => {
+    if (confirm) return setConfirm(null);
+    if (reviewing) return setReviewing(null);
+    if (recordFor) return setRecordFor(null);
+    if (debateOpen) return setDebateOpen(false);
+    if (aboutOpen) return setAboutOpen(false);
+    if (sheet) return setSheet(null);
+    if (menu || plus || rowMenu) { setMenu(false); setPlus(false); setRowMenu(null); return; }
+    if (drawer) return setDrawer(false);
+    if (busy) return; // a reply is streaming: stay in the chat
+    if (active || gallery || cpage || journal || wiz) {
+      const wasChat = !!active;
+      setActive(null); setGallery(false); setCpage(false); setJournal(false); setWiz(false);
+      if (wasChat && window.innerWidth <= 800) setDrawer(true); // back from a chat shows the council list
+    }
+  };
+  useEffect(() => {
+    const arm = () => { if (!(window.history.state && window.history.state.lcGuard)) window.history.pushState({ lcGuard: 1 }, ""); };
+    const onPop = () => { backRef.current(); arm(); };
+    arm();
+    window.addEventListener("popstate", onPop);
+    // Browsers may skip history entries added without a tap, so re-arm on the first touch too.
+    window.addEventListener("pointerdown", arm, true);
+    return () => { window.removeEventListener("popstate", onPop); window.removeEventListener("pointerdown", arm, true); };
+  }, []);
   const ctl = useRef<AbortController | null>(null);
   const conv = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -70,6 +98,16 @@ export default function App({ email, limit }: { email: string; limit: number }) 
   const council = councils.find((c) => c.id === active) || null;
   const members = council ? council.member_ids.map((id) => botMap[id]).filter(Boolean) : [];
 
+  // Sidebar "My bots": collapsible (remembered), searchable, members of the open council first and marked.
+  const [botsOpen, setBotsOpen] = useState(true);
+  const [botQ, setBotQ] = useState("");
+  useEffect(() => { if (localStorage.getItem("lc.botsOpen") === "0") setBotsOpen(false); }, []);
+  const toggleBots = () => setBotsOpen((o) => { localStorage.setItem("lc.botsOpen", o ? "0" : "1"); return !o; });
+  const sideBots = useMemo(() => {
+    const q = botQ.trim().toLowerCase();
+    const inC = (b: Bot) => (council && !council.direct && council.member_ids.includes(b.id) ? 0 : 1);
+    return bots.filter((b) => !q || (b.name + " " + b.tagline).toLowerCase().includes(q)).sort((a, b) => inC(a) - inC(b));
+  }, [bots, botQ, council]);
   const refreshUsage = useCallback(async () => {
     const { count } = await sb.from("usage").select("id", { count: "exact", head: true }).gte("created_at", new Date(Date.now() - 864e5).toISOString());
     setUsed(count ?? 0);
@@ -208,6 +246,14 @@ export default function App({ email, limit }: { email: string; limit: number }) 
     const names = bots.filter((b) => ids.includes(b.id)).map((b) => b.name);
     setConfirm({ title: ids.length === 1 ? `Delete ${names[0]}?` : `Delete ${ids.length} bots?`, body: "They're removed from every council. Their 1:1 chats are deleted. Past replies in group chats stay.", label: "Delete", run: () => deleteBots(ids) });
   };
+  async function addToCouncil(cid: string, botId: string) {
+    const c0 = councils.find((c) => c.id === cid);
+    if (c0 && !c0.member_ids.includes(botId)) {
+      const { data } = await sb.from("councils").update({ member_ids: [...c0.member_ids, botId] }).eq("id", cid).select().single();
+      if (data) setCouncils((x) => x.map((y) => (y.id === cid ? (data as Council) : y)));
+    }
+    setSheet({ kind: "advisors" });
+  }
   async function openDirect(b: Bot, prefill?: string) {
     let c = councils.find((c) => c.direct && c.member_ids[0] === b.id);
     if (!c) { const { data } = await sb.from("councils").insert({ name: b.name, member_ids: [b.id], direct: true }).select().single(); if (data) { c = data as Council; setCouncils((x) => [c!, ...x]); } }
@@ -234,10 +280,14 @@ export default function App({ email, limit }: { email: string; limit: number }) 
                 </Popover>
               )}
             </div>); }) : <p className="hint" style={{ padding: "0 8px" }}>{loaded ? "No councils yet." : "Loading…"}</p>}
-          <div className="sec"><button type="button" className="seclink" onClick={openGallery}>My bots</button> <button type="button" onClick={() => setSheet({ kind: "bot" })}>+ New bot</button></div>
-          {bots.map((b) => (
-            <div key={b.id} className="rowitem">
-              <button type="button" className="item" title={b.tagline} onClick={() => setSheet({ kind: "bot", bot: b })}><Av b={b} sm /><span className="t">{b.name}</span>{b.model && <small>{modelShort(b.model)}</small>}</button>
+          <div className="sec">
+            <span className="fold"><button type="button" className="chevbtn" aria-expanded={botsOpen} aria-label={botsOpen ? "Hide bots" : "Show bots"} onClick={() => toggleBots()}><span className={"chev" + (botsOpen ? " open" : "")} aria-hidden>›</span></button><button type="button" className="seclink" onClick={openGallery}>My bots</button><small>{bots.length}</small></span>
+            <button type="button" onClick={() => setSheet({ kind: "bot" })}>+ New bot</button>
+          </div>
+          {botsOpen && bots.length > 6 && <input className="sidefind" type="search" placeholder="Find a bot" aria-label="Find a bot" value={botQ} onChange={(e) => setBotQ(e.target.value)} />}
+          {botsOpen && sideBots.map((b) => (
+            <div key={b.id} className={"rowitem" + (council?.member_ids.includes(b.id) && !council.direct ? " inc" : "")}>
+              <button type="button" className="item" title={(council?.member_ids.includes(b.id) && !council.direct ? "In this council · " : "") + b.tagline} onClick={() => setSheet({ kind: "bot", bot: b })}><Av b={b} sm /><span className="t">{b.name}</span>{b.model && <small>{modelShort(b.model)}</small>}</button>
               <button type="button" className="rowdots" aria-label={`Options for ${b.name}`} onClick={() => setRowMenu(rowMenu === "b:" + b.id ? null : "b:" + b.id)}><Icon d={IC.dots} /></button>
               {rowMenu === "b:" + b.id && (
                 <Popover onClose={() => setRowMenu(null)} className="pop row-pop">
@@ -249,6 +299,8 @@ export default function App({ email, limit }: { email: string; limit: number }) 
               )}
             </div>
           ))}
+          {botsOpen && botQ && !sideBots.length && <p className="hint" style={{ padding: "0 8px" }}>No bot matches.</p>}
+          {botsOpen && bots.length > 6 && <button type="button" className="seeall" onClick={openGallery}>Manage all bots</button>}
         </div>
         <div className="foot">
           <button type="button" className="instbtn" onClick={openJournal}><Icon d={IC.book} />Decision journal{dueCount > 0 && <span className="badge">{dueCount}</span>}</button>
@@ -264,7 +316,7 @@ export default function App({ email, limit }: { email: string; limit: number }) 
         <div className="top">
           <button className="fab menu" type="button" aria-label="Open sidebar" onClick={() => setDrawer(true)}><Icon d={IC.menu} /></button>
           {council ? (
-            <button type="button" className="tpill" title="Edit council" onClick={() => (council.direct && members[0] ? setSheet({ kind: "bot", bot: members[0] }) : setSheet({ kind: "council", council }))}>
+            <button type="button" className="tpill" title="Advisors and AI models" onClick={() => (council.direct && members[0] ? setSheet({ kind: "bot", bot: members[0] }) : setSheet({ kind: "advisors" }))}>
               <span className="stk">{members.slice(0, 4).map((b) => <Av key={b.id} b={b} sm />)}</span>
               <span className="tt"><b>{council.name}</b><small>{council.direct ? (members[0]?.tagline || "One-on-one") : `${members.length} advisor${members.length === 1 ? "" : "s"} · ${modeLabel(council.mode, botMap)}`}</small></span>
             </button>
@@ -277,6 +329,7 @@ export default function App({ email, limit }: { email: string; limit: number }) 
           {menu && council && (
             <Popover onClose={() => setMenu(false)} className="pop menu-pop">
               {!council.direct && <ModePicker council={council} members={members} disabled={busy} onPick={(m) => { saveCouncilMode(m); setMenu(false); }} />}
+              {!council.direct && <button type="button" onClick={() => { setMenu(false); setSheet({ kind: "advisors" }); }}><Icon d={IC.people} />Advisors &amp; AI models</button>}
               <button type="button" disabled={busy} onClick={() => { setMenu(false); talk("more"); }}><Icon d={IC.chat} />Keep talking</button>
               <button type="button" disabled={busy} onClick={() => { setMenu(false); talk("summarize"); }}><Icon d={IC.sum} />Summarize</button>
               {!council.direct && <button type="button" disabled={busy} onClick={() => { setMenu(false); setDebateOpen(true); }}><Icon d={IC.debate} />Debate mode</button>}
@@ -364,6 +417,13 @@ export default function App({ email, limit }: { email: string; limit: number }) 
         onSaved={(b, isNew) => { setBots((x) => isNew ? [...x, b] : x.map((y) => y.id === b.id ? b : y)); if (sheet.then) sheet.then(b.id); else setSheet(null); }}
         onDeleted={async (b) => { setSheet(null); askDeleteBots([b.id]); }}
         onChat={async (b) => { setSheet(null); await openDirect(b); }} />}
+      {sheet?.kind === "advisors" && council && <AdvisorsSheet sb={sb} council={council} members={members} bots={bots} councils={councils} onClose={() => setSheet(null)}
+        onBots={(ch) => setBots((x) => x.map((y) => ch.find((c) => c.id === y.id) || y))}
+        onCouncil={(c) => setCouncils((x) => x.map((y) => (y.id === c.id ? c : y)))}
+        onEdit={(b) => setSheet({ kind: "bot", bot: b, then: () => setSheet({ kind: "advisors" }) })}
+        onChat={async (b) => { setSheet(null); await openDirect(b); }}
+        onEditCouncil={() => setSheet({ kind: "council", council })}
+        onNewBot={() => setSheet({ kind: "bot", then: (id) => addToCouncil(council.id, id) })} />}
       {aboutOpen && <AboutMe sb={sb} onClose={() => setAboutOpen(false)} />}
       {debateOpen && council && (
         <DebateSheet initial={[...items].reverse().find((x) => x.role === "user")?.content.replace(/^Debate: /, "") || ""} bots={members.length}
@@ -859,6 +919,92 @@ function CouncilEditor({ sb, council, preselect, bots, onClose, onNewBot, onSeed
         <button type="button" className="btn" onClick={onClose}>Cancel</button>
         <button type="button" className="btn pri" disabled={saving} onClick={save}>{council ? "Save" : "Create council"}</button>
       </div>
+    </Overlay>
+  );
+}
+
+// Manage a council's advisors in place: one-tap model presets, per-bot model, order, remove, add.
+function AdvisorsSheet({ sb, council, members, bots, councils, onClose, onBots, onCouncil, onEdit, onChat, onNewBot, onEditCouncil }: {
+  sb: SB; council: Council; members: Bot[]; bots: Bot[]; councils: Council[]; onClose: () => void;
+  onBots: (changed: Bot[]) => void; onCouncil: (c: Council) => void; onEdit: (b: Bot) => void; onChat: (b: Bot) => void; onNewBot: () => void; onEditCouncil: () => void;
+}) {
+  const [models, setModels] = useState<ModelsInfo | null>(null);
+  const [busy, setBusy] = useState(""); const [err, setErr] = useState("");
+  useEffect(() => { loadModels().then(setModels); }, []);
+  const byId = Object.fromEntries((models?.models || []).map((m) => [m.id, m]));
+  const shared = members.filter((b) => councils.some((c) => c.id !== council.id && !c.direct && c.member_ids.includes(b.id)));
+  const plans = PRESETS.map((p) => ({ ...p, plan: presetPlan(p.id, members, models || {}) }));
+  const cost = (plan: Record<string, string>) => { const ms = Object.values(plan); return ms.length ? ms.reduce((s, m) => s + replyCost(byId[m]), 0) / ms.length : 0; };
+  const fmt = (usd: number) => (usd < 0.001 ? "under US$0.001" : `≈ US$${usd.toFixed(usd < 0.01 ? 3 : 2)}`);
+  const same = (plan: Record<string, string>) => members.every((b) => (plan[b.id] || "") === (b.model || ""));
+
+  async function setModel(list: { id: string; model: string }[]) {
+    setErr("");
+    const changed: Bot[] = [];
+    for (const { id, model } of list) {
+      const b = members.find((x) => x.id === id); if (!b || (b.model || "") === model) continue;
+      const { data, error } = await sb.from("bots").update({ model: model || null }).eq("id", id).select().single();
+      if (error || !data) { setErr("Couldn't save: " + (error?.message || "unknown error")); break; }
+      changed.push(data as Bot);
+    }
+    if (changed.length) onBots(changed);
+  }
+  async function applyPreset(id: string, plan: Record<string, string>) {
+    setBusy(id); await setModel(Object.entries(plan).map(([bid, model]) => ({ id: bid, model }))); setBusy("");
+  }
+  async function saveMembers(next: string[]) {
+    setErr("");
+    const { data, error } = await sb.from("councils").update({ member_ids: next }).eq("id", council.id).select().single();
+    if (error || !data) return setErr("Couldn't save: " + (error?.message || "unknown error"));
+    onCouncil(data as Council);
+  }
+  const ids = council.member_ids.filter((id) => members.some((b) => b.id === id));
+  const move = (i: number) => { const n = [...ids]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; saveMembers(n); };
+  const others = bots.filter((b) => !ids.includes(b.id));
+
+  return (
+    <Overlay onClose={onClose}>
+      <div className="advhead"><h2>Advisors</h2><button type="button" className="linkbtn" onClick={onEditCouncil}>Edit council</button></div>
+      {models?.enabled && members.length > 0 && <>
+        <div className="lab">AI models for this council</div>
+        <div className="presets">
+          {plans.map((p) => { const on = same(p.plan); return (
+            <button key={p.id} type="button" className={"preset" + (on ? " on" : "")} aria-pressed={on} disabled={!!busy} onClick={() => applyPreset(p.id, p.plan)}>
+              <b>{p.label}{on && " ✓"}</b><small>{p.blurb}</small><span className="pcost">{busy === p.id ? "Applying…" : `${fmt(cost(p.plan))} per reply`}</span>
+            </button>); })}
+        </div>
+        {shared.length > 0 && <p className="hint">{shared.map((b) => b.name).join(", ")} {shared.length === 1 ? "is" : "are"} also in other councils; model changes apply there too.</p>}
+      </>}
+      <div className="lab" style={{ marginTop: 14 }}>In this council ({ids.length}) · speaking order</div>
+      <div className="advlist">
+        {ids.map((id, i) => { const b = members.find((x) => x.id === id)!; return (
+          <div key={id} className="adv">
+            <button type="button" className="avbtn" title={`Edit ${b.name}`} onClick={() => onEdit(b)}><Av b={b} /></button>
+            <div className="advmain">
+              <b>{b.name}</b><small>{b.tagline}</small>
+              {models?.enabled ? (
+                <select aria-label={`AI model for ${b.name}`} value={b.model || ""} onChange={(e) => setModel([{ id: b.id, model: e.target.value }])}>
+                  <option value="">Gemini (default)</option>
+                  {b.model && !byId[b.model] && <option value={b.model}>{b.model} (not on the approved list)</option>}
+                  {byVendor(models.models).map(([v, ms]) => <optgroup key={v} label={v}>{ms.map((m) => <option key={m.id} value={m.id}>{m.name} · {priceLabel(m)}</option>)}</optgroup>)}
+                </select>
+              ) : <small className="tag">{b.model ? modelShort(b.model) : "Gemini"}</small>}
+            </div>
+            <div className="advbtns">
+              <button type="button" className="ib small" aria-label={`Move ${b.name} up`} title="Speak earlier" disabled={i === 0} onClick={() => move(i)}><Icon d={IC.up} /></button>
+              <button type="button" className="ib small" aria-label={`Chat 1:1 with ${b.name}`} title="Chat 1:1" onClick={() => onChat(b)}><Icon d={IC.chat} /></button>
+              <button type="button" className="ib small danger" aria-label={`Remove ${b.name} from this council`} title="Remove from council" disabled={ids.length <= 1} onClick={() => saveMembers(ids.filter((x) => x !== id))}><Icon d={IC.minus} /></button>
+            </div>
+          </div>); })}
+      </div>
+      <div className="lab" style={{ marginTop: 14 }}>Add an advisor</div>
+      <div className="chips" style={{ justifyContent: "flex-start" }}>
+        {others.map((b) => <button key={b.id} type="button" className="pill addpill" onClick={() => saveMembers([...ids, b.id])}><Av b={b} sm />{b.name}</button>)}
+        <button type="button" className="pill" onClick={onNewBot}>+ Create a new bot</button>
+      </div>
+      {ids.length > BIG_COUNCIL && <p className="bignote">{ids.length} advisors. Keep Best fit replies so only the 1–2 most relevant answer.</p>}
+      {err && <p className="errtxt">{err}</p>}
+      <div className="row"><button type="button" className="btn pri" onClick={onClose}>Done</button></div>
     </Overlay>
   );
 }
