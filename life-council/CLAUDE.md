@@ -36,6 +36,7 @@ Read `docs/ARCHITECTURE.md` and `docs/DEBATE_PROTOCOL.md` for background.
 - `src/app/api/assist/route.ts`: AI helpers (`council` draft, `persona` writer). Each call counts toward the daily limit. Shared auth/invite/limit checks live in `src/lib/guard.ts`.
 - `src/components/App.tsx`: the main client UI (sidebar, chat, bot editor with Write it with AI and Duplicate, council editor). It does CRUD through supabase-js; RLS keeps every row private to its owner.
 - `supabase/schema.sql`: tables `bots`, `councils`, `messages` and `usage`. Usage rows are insert/select only, so the daily limit can't be reset by the user.
+- **Installable app (PWA):** `src/app/manifest.ts` (name, icons, standalone, a "New council" shortcut at `/?new=1`), `public/sw.js` (offline page plus static asset cache; never caches `/api` or `/auth`), `public/offline.html`, icons in `public/icons/`. `src/components/Install.tsx` registers the service worker and shows **Install app** (Chrome/Edge/Android) or Add to Home Screen steps (iOS). The middleware matcher keeps these files public.
 - `src/middleware.ts`: refreshes the session and redirects signed-out users to `/login`.
 
 ## Stack

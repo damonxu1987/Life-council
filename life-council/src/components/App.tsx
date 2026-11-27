@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Bot, ChatEvent, Council, Msg, Style, Tier } from "@/lib/types";
 import Wizard from "./Wizard";
+import InstallButton from "./Install";
 import { BIG_COUNCIL, defaultMode } from "@/lib/council";
 
 const COLORS = ["#2f7fd8", "#e88a10", "#6b5bd6", "#d93b72", "#8a6a3b", "#3d4a52", "#2a9d8f", "#c2410c", "#4d7c0f", "#0891b2"];
@@ -39,6 +40,8 @@ export default function App({ email, limit }: { email: string; limit: number }) 
   const [used, setUsed] = useState<number | null>(null);
   const [note, setNote] = useState("");
   const [wiz, setWiz] = useState(false);
+  // App shortcut "New council" opens /?new=1
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("new") === "1") { setWiz(true); window.history.replaceState(null, "", "/"); } }, []);
   const ctl = useRef<AbortController | null>(null);
   const conv = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -150,6 +153,7 @@ export default function App({ email, limit }: { email: string; limit: number }) 
           {bots.map((b) => <button key={b.id} type="button" className="item" title={b.tagline} onClick={() => setSheet({ kind: "bot", bot: b })}><Av b={b} sm /><span className="t">{b.name}</span></button>)}
         </div>
         <div className="foot">
+          <InstallButton />
           <div className="acct"><span title={email}>{email}</span><form action="/auth/signout" method="post"><button>Sign out</button></form></div>
           {used !== null && <div className="left2">{Math.max(0, limit - used)} of {limit} replies left today</div>}
           {note && <div className="errtxt">{note}</div>}

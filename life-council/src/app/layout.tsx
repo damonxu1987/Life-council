@@ -1,8 +1,15 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
-export const metadata: Metadata = { title: "Life Council", description: "Your own council of AI advisor bots." };
-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
+export const metadata: Metadata = {
+  title: "Life Council",
+  description: "Your own council of AI advisor bots.",
+  applicationName: "Life Council",
+  appleWebApp: { capable: true, title: "Life Council", statusBarStyle: "default" },
+  icons: { icon: [{ url: "/icons/favicon-32.png", sizes: "32x32" }, { url: "/icons/icon-192.png", sizes: "192x192" }], apple: "/icons/apple-touch-icon.png" },
+  formatDetection: { telephone: false },
+};
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: [{ media: "(prefers-color-scheme: light)", color: "#faf9f6" }, { media: "(prefers-color-scheme: dark)", color: "#1f1e1c" }] };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

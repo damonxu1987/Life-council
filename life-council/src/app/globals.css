@@ -167,3 +167,12 @@ select.pill{appearance:none;padding-right:28px;background:url("data:image/svg+xm
  .rev-foot .btn.pri{flex:1}
 }
 .bignote{margin:4px 0;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--acc) 10%,var(--card));border:1px solid color-mix(in srgb,var(--acc) 35%,transparent);font-size:14px}
+/* installed app (PWA) */
+.instbtn{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;margin-bottom:8px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px;font-weight:500}
+.instbtn:hover{border-color:var(--mut)}
+.instbtn.compact{justify-content:center;background:none;border-style:dashed}
+.steps{margin:0 0 12px;padding-left:22px;display:grid;gap:10px}
+.steps .i{vertical-align:-3px}
+.side{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);padding-left:env(safe-area-inset-left)}
+.top{padding-top:max(10px,env(safe-area-inset-top))}
+.dock{padding-bottom:max(14px,env(safe-area-inset-bottom));padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}

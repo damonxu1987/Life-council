@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import InstallButton from "@/components/Install";
 
 const GoogleLogo = () => (
   <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden>
@@ -63,6 +64,7 @@ export default function Login() {
           </>
         )}
         {state === "error" && err && <p className="errtxt" role="alert">{err}</p>}
+        <InstallButton compact />
         <p className="fine">A thinking aid, not professional advice.</p>
       </div>
     </main>
