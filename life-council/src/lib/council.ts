@@ -62,6 +62,7 @@ export interface TurnInput {
   about?: string;
   region?: string;
   log?: (line: string) => void;
+  allowModel?: (id: string) => boolean;
   text?: string; who?: string;
   council: Council; bots: Record<string, Bot>; history: Msg[];
   llm: LLM; signal: AbortSignal;
@@ -88,6 +89,7 @@ async function botTurn(b: Bot, task: string, i: TurnInput, members: Bot[], gate?
   try {
     const r = await i.llm.stream({
       system: botSystem(b, i.council, members, i.about, i.region), tier: b.tier, maxTokens: MAXTOK[b.style] ?? 3000, signal: local.signal,
+      model: b.model && i.allowModel?.(b.model) ? b.model : undefined,
       prompt: `CONVERSATION SO FAR (oldest first):\n${transcript(i.history) || "(empty)"}\n\n${task}`,
       onText: (d) => { if (!first) first = Date.now(); partial += d; if (open) i.emit({ t: "delta", text: d }); else buf += d; },
     });

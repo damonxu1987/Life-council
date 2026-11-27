@@ -199,3 +199,13 @@ describe("Moderator", () => {
     expect(f.calls.length).toBe(1); expect(r.saved[0].role).toBe("host");
   });
 });
+
+describe("per-bot models", () => {
+  it("uses a bot's model only when it is on the approved list", async () => {
+    const withModel = { ...B[0], model: "anthropic/claude-x" }, bad = { ...B[1], model: "pricey/model" };
+    const f = fakeLLM(); const calls: (string | undefined)[] = []; const orig = f.llm.stream;
+    f.llm.stream = async (a) => { calls.push(a.model); return orig(a); };
+    const r = run({ llm: f.llm, bots: { a: withModel, b: bad, c: B[2] }, allowModel: (id) => id === "anthropic/claude-x" }); await r.p;
+    expect(calls).toEqual(["anthropic/claude-x", undefined, undefined]);
+  });
+});

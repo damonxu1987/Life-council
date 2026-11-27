@@ -30,6 +30,7 @@ Read `docs/ARCHITECTURE.md` and `docs/DEBATE_PROTOCOL.md` for background.
 ## v1 layout
 - `src/lib/llm.ts`: the only module that imports `@google/genai`. Bot tiers map to models and thinking levels: Fast→`GEMINI_MODEL_FAST` at LOW, Balanced→`GEMINI_MODEL` at LOW (MINIMAL measured slow live; a rejected thinking level logs a `[timing]` warning), Deep→`GEMINI_MODEL` at HIGH.
   If a model rejects a thinking level, the call retries once without it. The speaker check and summaries use JSON mode (`responseMimeType` + `responseJsonSchema` from zod), validated with zod. Safety-blocked replies count as refusals.
+- `src/lib/openrouter.ts`: optional OpenRouter access (fetch + SSE, no SDK). A bot's `bots.model` (an OpenRouter id) is used only if it's on the owner's approved list (`OPENROUTER_MODELS`, else newest per vendor under `OPENROUTER_MAX_PRICE`); the chat route enforces this via `allowModel`. `/api/models` serves the list to the bot editor. Bots with no model, the Moderator, the safety check and summaries use Gemini.
 - `src/lib/council.ts`: turn logic (who speaks, prompts, order) with no I/O. It is unit-tested in `test/council.test.ts` with a fake LLM.
 - **Speed:** the chat route loads council, messages, usage and profile in parallel. When the speakers are already known (1:1, Everyone, Only X, @mention), the first bot starts during the safety/speaker check and its text is held back until the check passes (discarded on a crisis). Server logs `[timing] load_ms pick_ms first_token_ms total_ms` lines; Vercel Hobby keeps them for 1 hour.
 - **Local context:** `localContext(region)` in `council.ts` adds Singapore specifics (SGD, CPF, HDB, MOM, MOE, IRAS, SkillsFuture...) to every bot and draft by default; `profiles.region` (About me → Where you live) overrides it. The crisis note shows Singapore helplines first (995, SOS 1767, IMH 6389 2222).
@@ -52,7 +53,7 @@ Read `docs/ARCHITECTURE.md` and `docs/DEBATE_PROTOCOL.md` for background.
 - The debate is a **code-controlled workflow**: our orchestrator decides who speaks and when. Agents don't call each other on their own.
   Each turn is one model call made with that bot's system instruction and the shared transcript.
 - Bots are **user data**: rows in the `bots` table, created in the UI. The Markdown files in `council/members/` are the original persona drafts and are now only reference material.
-- Keep turn logic (`src/lib/council.ts`) separate from UI (`src/components/`) and from model access (`src/lib/llm.ts`). Only `src/lib/llm.ts` imports the SDK.
+- Keep turn logic (`src/lib/council.ts`) separate from UI (`src/components/`) and from model access (`src/lib/llm.ts`). Only `src/lib/llm.ts` (and `src/lib/openrouter.ts`, which it calls) talk to AI providers.
 - Every database query runs as the signed-in user, so row-level security protects it. Don't add a service-role key to the app.
 
 ## AI provider conventions (Gemini)

@@ -1,9 +1,10 @@
-// The only module that talks to the AI provider (Google Gemini). The key stays on the server.
+// The only module the app calls for AI. Gemini by default; a bot with an OpenRouter model goes through openrouter.ts. Keys stay on the server.
 import { ApiError, GoogleGenAI, ThinkingLevel, type GenerateContentConfig } from "@google/genai";
 import { z } from "zod/v4";
 import type { CouncilDraft, Summary, Tier } from "./types";
+import { OpenRouterError, openRouterStream } from "./openrouter";
 
-export interface StreamArgs { system: string; prompt: string; tier: Tier; maxTokens: number; signal: AbortSignal; onText: (delta: string) => void }
+export interface StreamArgs { system: string; prompt: string; tier: Tier; maxTokens: number; signal: AbortSignal; onText: (delta: string) => void; model?: string }
 export interface LLM {
   stream(a: StreamArgs): Promise<{ text: string; refused: boolean }>;
   pick(prompt: string, signal: AbortSignal): Promise<{ crisis: boolean; speakers: string[] }>;
@@ -64,7 +65,8 @@ export function geminiLLM(): LLM {
   }
 
   return {
-    async stream({ system, prompt, tier, maxTokens, signal, onText }) {
+    async stream({ system, prompt, tier, maxTokens, signal, onText, model: chosen }) {
+      if (chosen) return openRouterStream({ model: chosen, system, prompt, maxTokens, signal, onText });
       const { model, level } = route(tier);
       const cfg: GenerateContentConfig = { abortSignal: signal, systemInstruction: system, maxOutputTokens: maxTokens, thinkingConfig: { thinkingLevel: level } };
       let text = ""; let refused = false;
@@ -107,6 +109,13 @@ export function errorCode(e: unknown): { code: string; message: string } {
   const name = (e as { name?: string })?.name;
   if (name === "AbortError" || (e as { code?: string })?.code === "cancelled") return { code: "cancelled", message: "Stopped." };
   if ((e as { code?: string })?.code === "refused") return { code: "refused", message: "The AI declined to write this one." };
+  if (e instanceof OpenRouterError) {
+    if (e.status === 401 || e.status === 403) return { code: "server_key", message: "The app's OpenRouter key is missing or invalid. Tell the app owner." };
+    if (e.status === 402) return { code: "credits", message: "The app's OpenRouter credits have run out. Tell the app owner, or switch this bot back to the default model." };
+    if (e.status === 429) return { code: "busy", message: "That AI model is busy right now. Try again in a minute, or pick another model for this bot." };
+    if (e.status === 404 || (e.status === 400 && /model/i.test(e.message))) return { code: "model", message: "This bot's AI model isn't available any more. Edit the bot and pick another model." };
+    return { code: "upstream", message: "The AI service had a problem. Try again." };
+  }
   if (e instanceof ApiError) {
     if (e.status === 401 || e.status === 403 || /api key/i.test(e.message)) return { code: "server_key", message: "The app's AI key is missing or invalid. Tell the app owner." };
     if (e.status === 429) return { code: "busy", message: "The AI service is busy or out of quota right now. Try again in a minute." };

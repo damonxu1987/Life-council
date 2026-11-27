@@ -1,6 +1,7 @@
 import { supabaseServer } from "@/lib/supabase/server";
 import { geminiLLM, errorCode } from "@/lib/llm";
 import { runTurn } from "@/lib/council";
+import { listOpenRouterModels, openRouterEnabled } from "@/lib/openrouter";
 import { isAllowed, dailyLimit } from "@/lib/access";
 import type { Bot, ChatEvent, Council, Msg } from "@/lib/types";
 
@@ -32,6 +33,11 @@ export async function POST(req: Request) {
   if (!council) return bad("not_found", "That council doesn't exist any more.", 404);
   const { data: botRows } = council.member_ids.length ? await supabase.from("bots").select("*").in("id", council.member_ids) : { data: [] as Bot[] };
   const bots = Object.fromEntries((botRows as Bot[] || []).map((b) => [b.id, b]));
+  // Only models on the owner's approved list may be used, whatever a bot row says.
+  let allowed = new Set<string>();
+  if (openRouterEnabled() && (botRows as Bot[] || []).some((b) => b.model)) {
+    allowed = new Set((await listOpenRouterModels().catch(() => [])).map((m) => m.id));
+  }
   const history = ((recent as Msg[]) || []).reverse();
   let used = count ?? 0;
   const loadMs = Date.now() - t0;
@@ -46,7 +52,7 @@ export async function POST(req: Request) {
       const emit = (e: ChatEvent) => { try { controller.enqueue(enc.encode(JSON.stringify(e) + "\n")); } catch { /* client went away */ } };
       try {
         await runTurn({
-          action, about: prof?.about, region: prof?.region, log: (line) => console.log(`[timing] action=${action} load_ms=${loadMs} ${line}`), text: body.text, who: body.who, council, bots, history, llm: geminiLLM(), signal: ctl.signal, emit,
+          action, about: prof?.about, region: prof?.region, allowModel: (id) => allowed.has(id), log: (line) => console.log(`[timing] action=${action} load_ms=${loadMs} ${line}`), text: body.text, who: body.who, council, bots, history, llm: geminiLLM(), signal: ctl.signal, emit,
           save: async (m) => {
             const { data, error } = await supabase.from("messages").insert({ ...m, council_id: council.id }).select().single<Msg>();
             if (error || !data) throw new Error("save failed: " + error?.message);

@@ -204,7 +204,20 @@ export default function App({ email, limit }: { email: string; limit: number }) 
               )}
             </div>); }) : <p className="hint" style={{ padding: "0 8px" }}>{loaded ? "No councils yet." : "Loading…"}</p>}
           <div className="sec"><button type="button" className="seclink" onClick={openGallery}>My bots</button> <button type="button" onClick={() => setSheet({ kind: "bot" })}>+ New bot</button></div>
-          {bots.map((b) => <button key={b.id} type="button" className="item" title={b.tagline} onClick={() => setSheet({ kind: "bot", bot: b })}><Av b={b} sm /><span className="t">{b.name}</span></button>)}
+          {bots.map((b) => (
+            <div key={b.id} className="rowitem">
+              <button type="button" className="item" title={b.tagline} onClick={() => setSheet({ kind: "bot", bot: b })}><Av b={b} sm /><span className="t">{b.name}</span>{b.model && <small>{modelShort(b.model)}</small>}</button>
+              <button type="button" className="rowdots" aria-label={`Options for ${b.name}`} onClick={() => setRowMenu(rowMenu === "b:" + b.id ? null : "b:" + b.id)}><Icon d={IC.dots} /></button>
+              {rowMenu === "b:" + b.id && (
+                <Popover onClose={() => setRowMenu(null)} className="pop row-pop">
+                  <button type="button" onClick={() => { setRowMenu(null); openDirect(b); }}><Icon d={IC.chat} />Chat 1:1</button>
+                  <button type="button" onClick={() => { setRowMenu(null); setDrawer(false); setSheet({ kind: "bot", bot: b }); }}><Icon d={IC.edit} />Edit</button>
+                  <button type="button" onClick={() => { setRowMenu(null); setDrawer(false); setSheet({ kind: "bot", draft: { ...b, name: (b.name + " copy").slice(0, 30) } }); }}><Icon d={IC.copy} />Duplicate</button>
+                  <button type="button" className="danger" onClick={() => { setRowMenu(null); askDeleteBots([b.id]); }}><Icon d={IC.trash} />Delete</button>
+                </Popover>
+              )}
+            </div>
+          ))}
         </div>
         <div className="foot">
           <button type="button" className="instbtn" onClick={() => { setDrawer(false); setAboutOpen(true); }}><svg className="i" viewBox="0 0 24 24" aria-hidden><path d="M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0" /></svg>About me</button>
@@ -405,7 +418,7 @@ function MsgView({ m, botMap, onBot, onPrivate }: { m: Item; botMap: Record<stri
   const b = real || { name: m.bot_name || "Former bot", color: "#888" };
   return (
     <div className="bot">
-      <div className="hd">{real ? <button type="button" className="avbtn nmbtn" onClick={() => onBot(real)} title={`Edit ${b.name}`}><Av b={b} /><span className="nm">{b.name}</span></button> : <><Av b={b} /><span className="nm">{b.name}</span></>}</div>
+      <div className="hd">{real ? <button type="button" className="avbtn nmbtn" onClick={() => onBot(real)} title={`Edit ${b.name}`}><Av b={b} /><span className="nm">{b.name}</span></button> : <><Av b={b} /><span className="nm">{b.name}</span></>}{real?.model && <span className="mtag">{modelShort(real.model)}</span>}</div>
       <div className="tx">{m.content}</div>
       <div className="acts"><CopyBtn text={m.content} /><SpeakBtn text={m.content} voiceKey={m.bot_id || m.bot_name || ""} />{real && onPrivate && <button type="button" className="ib small" title={`Ask ${b.name} privately`} aria-label={`Ask ${b.name} privately`} onClick={() => onPrivate(real, m.content)}><Icon d={IC.reply} /></button>}</div>
     </div>
@@ -457,6 +470,13 @@ function AboutMe({ sb, onClose }: { sb: SB; onClose: () => void }) {
   );
 }
 
+// Short label for a bot's AI model, e.g. "Claude" or "GPT". Empty for the default (Gemini).
+const VENDOR_SHORT: [string, string][] = [["anthropic/", "Claude"], ["openai/", "GPT"], ["google/", "Gemini"], ["x-ai/", "Grok"], ["deepseek/", "DeepSeek"], ["meta-llama/", "Llama"], ["mistralai/", "Mistral"], ["qwen/", "Qwen"]];
+const modelShort = (id?: string) => (id ? VENDOR_SHORT.find(([p]) => id.startsWith(p))?.[1] || id.split("/")[0] : "");
+type ModelsInfo = { enabled: boolean; defaultName: string; models: { id: string; name: string; vendor: string; promptPerM: number; completionPerM: number }[]; error?: string };
+let modelsCache: Promise<ModelsInfo> | null = null;
+const loadModels = () => (modelsCache ??= fetch("/api/models").then((r) => r.json()).catch(() => ({ enabled: false, defaultName: "", models: [], error: "Couldn't load models." })));
+
 function BotsPage({ bots, councils, onCreate, onChat, onEdit, onDuplicate, onDelete }: { bots: Bot[]; councils: Council[]; onCreate: () => void; onChat: (b: Bot) => void; onEdit: (b: Bot) => void; onDuplicate: (b: Bot) => void; onDelete: (ids: string[]) => void }) {
   const [selecting, setSelecting] = useState(false); const [sel, setSel] = useState<string[]>([]); const [menuFor, setMenuFor] = useState<string | null>(null); const [q, setQ] = useState("");
   const uses = (id: string) => councils.filter((c) => !c.direct && c.member_ids.includes(id)).length;
@@ -488,8 +508,8 @@ function BotsPage({ bots, councils, onCreate, onChat, onEdit, onDuplicate, onDel
             )}
             <Av b={b} lg />
             <b>{b.name}</b><small>{b.tagline}</small>
-            <span className="uses">{uses(b.id) ? `In ${uses(b.id)} council${uses(b.id) === 1 ? "" : "s"}` : "Not in a council"}</span>
-            {!selecting && <div className="gbtns"><button type="button" className="btn pri" onClick={() => onChat(b)}>Chat</button><button type="button" className="btn" onClick={() => onEdit(b)}>Edit</button></div>}
+            <span className="uses">{uses(b.id) ? `In ${uses(b.id)} council${uses(b.id) === 1 ? "" : "s"}` : "Not in a council"}{b.model ? ` · ${modelShort(b.model)}` : ""}</span>
+            {!selecting && <div className="gbtns"><button type="button" className="btn pri" onClick={() => onChat(b)}>Chat</button><button type="button" className="btn" onClick={() => onEdit(b)}>Edit</button><button type="button" className="btn icon danger" aria-label={`Delete ${b.name}`} title="Delete" onClick={() => onDelete([b.id])}><Icon d={IC.trash} /></button></div>}
           </div>
         ))}
       </div>
@@ -550,7 +570,9 @@ function Confirm({ label, onConfirm }: { label: string; onConfirm: () => void })
 
 function BotEditor({ sb, bot, draft, count, onClose, onSaved, onDeleted, onChat, onDuplicate }: { sb: SB; bot?: Bot; draft?: Partial<Bot>; count: number; onClose: () => void; onSaved: (b: Bot, isNew: boolean) => void; onDeleted: (b: Bot) => void; onChat: (b: Bot) => void; onDuplicate: (d: Partial<Bot>) => void }) {
   const src = bot || draft;
-  const [f, setF] = useState({ name: src?.name || "", tagline: src?.tagline || "", persona: src?.persona || "", color: src?.color || COLORS[count % COLORS.length], style: (src?.style || "balanced") as Style, tier: (src?.tier || "default") as Tier, avatar: src?.avatar || "" });
+  const [f, setF] = useState({ name: src?.name || "", tagline: src?.tagline || "", persona: src?.persona || "", color: src?.color || COLORS[count % COLORS.length], style: (src?.style || "balanced") as Style, tier: (src?.tier || "default") as Tier, avatar: src?.avatar || "", model: src?.model || "" });
+  const [models, setModels] = useState<ModelsInfo | null>(null);
+  useEffect(() => { loadModels().then(setModels); }, []);
   const [err, setErr] = useState(""); const [saving, setSaving] = useState(false); const [writing, setWriting] = useState(false);
   const [about, setAbout] = useState(""); const [drafting, setDrafting] = useState(false);
   async function createFromDescription() {
@@ -579,7 +601,7 @@ function BotEditor({ sb, bot, draft, count, onClose, onSaved, onDeleted, onChat,
   async function save() {
     if (!f.name.trim()) return setErr("Give the bot a name."); if (!f.persona.trim()) return setErr("Describe the bot's personality.");
     setSaving(true);
-    const row = { ...f, name: f.name.trim(), tagline: f.tagline.trim(), persona: f.persona.trim(), avatar: f.avatar.slice(0, 8) };
+    const row = { ...f, name: f.name.trim(), tagline: f.tagline.trim(), persona: f.persona.trim(), avatar: f.avatar.slice(0, 8), model: f.model.slice(0, 120) };
     const q = bot ? sb.from("bots").update(row).eq("id", bot.id).select().single() : sb.from("bots").insert(row).select().single();
     const { data, error } = await q; setSaving(false);
     if (error || !data) return setErr("Couldn't save: " + (error?.message || "unknown error"));
@@ -613,7 +635,17 @@ function BotEditor({ sb, bot, draft, count, onClose, onSaved, onDeleted, onChat,
       <div className="f"><span className="lab">Colour</span><div className="sw">{COLORS.map((c) => <button key={c} type="button" style={{ background: c }} aria-label={"Colour " + c} aria-pressed={c === f.color} onClick={() => setF({ ...f, color: c })} />)}</div></div>
       <div className="f two">
         <div><label htmlFor="bs">Reply length</label><select id="bs" value={f.style} onChange={set("style")}><option value="brief">Brief</option><option value="balanced">Balanced</option><option value="detailed">Detailed</option></select></div>
-        <div><label htmlFor="bm">Thinking</label><select id="bm" value={f.tier} onChange={set("tier")}><option value="quick">Fast</option><option value="default">Balanced</option><option value="complex">Deep (slower)</option></select></div>
+        <div><label htmlFor="bm">Thinking</label><select id="bm" value={f.tier} onChange={set("tier")} disabled={!!f.model}><option value="quick">Fast</option><option value="default">Balanced</option><option value="complex">Deep (slower)</option></select>{f.model && <div className="hint">Set by the chosen model.</div>}</div>
+      </div>
+      <div className="f"><label htmlFor="bmodel">AI model</label>
+        <select id="bmodel" value={f.model} onChange={set("model")} disabled={!models}>
+          <option value="">Default: Gemini ({models?.defaultName || "app default"})</option>
+          {f.model && models && !models.models.some((m) => m.id === f.model) && <option value={f.model}>{f.model} (not on the approved list: falls back to default)</option>}
+          {Object.entries((models?.models || []).reduce<Record<string, ModelsInfo["models"]>>((g, m) => { (g[m.vendor] ||= []).push(m); return g; }, {})).map(([v, ms]) => (
+            <optgroup key={v} label={v}>{ms.map((m) => <option key={m.id} value={m.id}>{m.name} · ${m.completionPerM < 0.01 ? "free" : m.completionPerM.toFixed(m.completionPerM < 1 ? 2 : 0) + "/M out"}</option>)}</optgroup>
+          ))}
+        </select>
+        <div className="hint">{!models ? "Loading models…" : !models.enabled ? "Only the default is available. To offer Claude, GPT, Grok, DeepSeek and others, the app owner adds an OpenRouter key (see DEPLOY.md)." : models.error ? models.error : "Mixing models in one council gives more genuinely different opinions. Prices are per 1M output tokens."}</div>
       </div>
       {err && <p className="errtxt">{err}</p>}
       <div className="row">

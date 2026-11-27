@@ -11,6 +11,7 @@ create table if not exists public.bots (
   style text not null default 'balanced' check (style in ('brief','balanced','detailed')),
   tier text not null default 'default' check (tier in ('quick','default','complex')),
   avatar text not null default '' check (char_length(avatar) <= 8),
+  model text not null default '' check (char_length(model) <= 120), -- OpenRouter model id; empty = app default (Gemini)
   created_at timestamptz not null default now()
 );
 

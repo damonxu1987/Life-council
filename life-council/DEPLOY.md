@@ -56,3 +56,10 @@ Send people the link. They sign in with their email, get their own private bots 
 2. **Supabase:** go to **Authentication → Sign In / Providers → Google**, turn it on, paste the Client ID and Client secret, and save.
 3. **Supabase → Authentication → URL Configuration:** Site URL `https://life-council.vercel.app`, Redirect URLs `https://life-council.vercel.app/auth/callback`.
 4. **Vercel:** `NEXT_PUBLIC_GOOGLE_AUTH=1`, then redeploy, because `NEXT_PUBLIC_` values are built into the page.
+
+## Optional: let bots use other AI models (OpenRouter)
+Bots use Gemini by default. With OpenRouter, each bot can use a different model (Claude, GPT, Grok, DeepSeek, Llama and more) under one key and one bill.
+1. Sign up at https://openrouter.ai, add credits, and create a key at https://openrouter.ai/keys. Set a credit limit on the key.
+2. Recommended: in OpenRouter **Settings → Privacy**, allow only providers that don't train on or store prompts.
+3. In Vercel → Settings → Environment Variables, add `OPENROUTER_API_KEY`. Recommended: add `OPENROUTER_MODELS` with the exact model ids friends may pick, comma-separated (copy them from https://openrouter.ai/models). Without it, the app offers the newest few models per vendor that cost at most `OPENROUTER_MAX_PRICE` USD per 1M output tokens (default 20).
+4. Redeploy. Each bot's editor then has an **AI model** list. The server ignores any model not on the approved list.
