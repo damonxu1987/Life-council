@@ -8,7 +8,7 @@ About 20 minutes. You need three free accounts: **Supabase** (sign-in and databa
 3. Open **Project Settings → API** and copy two values:
    - **Project URL** → `NEXT_PUBLIC_SUPABASE_URL`
    - **anon public** key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-4. Optional, for "Continue with Google": go to **Authentication → Providers → Google** and follow Supabase's steps.
+4. Optional, for "Continue with Google": see **Google sign-in** at the end of this guide.
 
 ## 2. Google Gemini: the AI key
 1. Go to https://aistudio.google.com/apikey and create an API key → `GEMINI_API_KEY`.
@@ -44,3 +44,15 @@ Send people the link. They sign in with their email, get their own private bots 
 - **Sign-in emails:** Supabase's built-in email service only sends a few emails per hour. For more than a handful of people, add your own email provider under **Authentication → Emails → SMTP settings** (Resend, Postmark and SendGrid all have free tiers), or turn on Google sign-in.
 - **Models:** `GEMINI_MODEL` (default `gemini-3.8-flash`) answers Balanced and Deep bots (at low and high thinking) and writes summaries. `GEMINI_MODEL_FAST` (defaults to the same) answers Fast bots and runs the quick safety check. If replies fail with "The AI model setting is wrong", pick a model name from https://ai.google.dev/gemini-api/docs/models and update `GEMINI_MODEL`.
 - **Run it on your own computer:** `cp .env.example .env.local`, fill it in, add `http://localhost:3000/auth/callback` to Supabase's redirect URLs, then `npm install && npm run dev`.
+
+## Google sign-in
+1. **Google Cloud:** go to https://console.cloud.google.com and create (or pick) a project.
+   - **APIs & Services → OAuth consent screen** (Google Auth Platform → Branding): choose app name "Life Council", your support email, then **Audience → External**. While the app is in "Testing", only test users you add can sign in. Click **Publish app** to let anyone with a Google account in.
+   - **Data access / Scopes:** keep the defaults (`openid`, `email`, `profile`).
+   - **Clients → Create client → Web application**:
+     - Authorized JavaScript origins: `https://life-council.vercel.app`
+     - Authorized redirect URIs: `https://wjfbwgfzycacvxbnwfpj.supabase.co/auth/v1/callback`
+   - Copy the **Client ID** and **Client secret**.
+2. **Supabase:** go to **Authentication → Sign In / Providers → Google**, turn it on, paste the Client ID and Client secret, and save.
+3. **Supabase → Authentication → URL Configuration:** Site URL `https://life-council.vercel.app`, Redirect URLs `https://life-council.vercel.app/auth/callback`.
+4. **Vercel:** `NEXT_PUBLIC_GOOGLE_AUTH=1`, then redeploy, because `NEXT_PUBLIC_` values are built into the page.

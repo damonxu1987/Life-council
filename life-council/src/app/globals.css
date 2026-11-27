@@ -121,3 +121,5 @@ select.pill{appearance:none;padding-right:28px;background:url("data:image/svg+xm
 .acct button{border:0;background:none;color:var(--mut);font-size:12px;text-decoration:underline;min-height:32px;padding:0}
 .acct span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .left2{color:var(--mut);font-size:12px;margin-top:2px}
+.gbtn{display:flex;align-items:center;justify-content:center;gap:10px;background:var(--card);font-weight:600}
+.gbtn:hover{border-color:var(--mut)}
