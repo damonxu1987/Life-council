@@ -345,7 +345,7 @@ function MsgView({ m, botMap, onBot, onPrivate }: { m: Item; botMap: Record<stri
   if (m.role === "error") return <div className="err"><b>{m.head}</b> {m.content}</div>;
   if (m.role === "info") return <div className="note">{m.content}</div>;
   if (m.role === "note") return m.data?.alert
-    ? <div className="err"><b>Let&apos;s pause here.</b> It sounds like you may be going through something really hard, and that deserves a real person. If you&apos;re in danger, call your local emergency number. In the US, call or text <b>988</b>. Elsewhere, find a free, confidential line at <a href="https://findahelpline.com" target="_blank" rel="noreferrer">findahelpline.com</a>.</div>
+    ? <div className="err"><b>Let&apos;s pause here.</b> It sounds like you may be going through something really hard, and that deserves a real person right now.<br />In Singapore: emergency <a href="tel:995"><b>995</b></a> · Samaritans of Singapore (24h) <a href="tel:1767"><b>1767</b></a> · IMH Mental Health Helpline (24h) <a href="tel:63892222"><b>6389 2222</b></a> · or text SOS on WhatsApp <b>9151 1767</b>.<br />Elsewhere: find a free, confidential line at <a href="https://findahelpline.com" target="_blank" rel="noreferrer">findahelpline.com</a>.</div>
     : <div className="note">{m.content}</div>;
   if (m.role === "summary") { const s = m.data?.summary; if (!s) return <div className="card">{m.content}</div>; return (
     <div className="card">
@@ -391,19 +391,20 @@ function SpeakBtn({ text, voiceKey }: { text: string; voiceKey: string }) {
 void speakingKey;
 
 function AboutMe({ sb, onClose }: { sb: SB; onClose: () => void }) {
-  const [about, setAbout] = useState(""); const [loaded, setLoaded] = useState(false); const [msg, setMsg] = useState(""); const [saving, setSaving] = useState(false);
-  useEffect(() => { sb.from("profiles").select("about").maybeSingle().then(({ data }) => { setAbout((data as { about?: string } | null)?.about || ""); setLoaded(true); }); }, [sb]);
+  const [about, setAbout] = useState(""); const [region, setRegion] = useState("Singapore"); const [loaded, setLoaded] = useState(false); const [msg, setMsg] = useState(""); const [saving, setSaving] = useState(false);
+  useEffect(() => { sb.from("profiles").select("about, region").maybeSingle().then(({ data }) => { const d = data as { about?: string; region?: string } | null; setAbout(d?.about || ""); setRegion(d?.region || "Singapore"); setLoaded(true); }); }, [sb]);
   async function save() {
     setSaving(true); setMsg("");
     const { data: { user } } = await sb.auth.getUser();
-    const { error } = await sb.from("profiles").upsert({ user_id: user?.id, about: about.trim().slice(0, 1500), updated_at: new Date().toISOString() });
+    const { error } = await sb.from("profiles").upsert({ user_id: user?.id, about: about.trim().slice(0, 1500), region: region.trim().slice(0, 60) || "Singapore", updated_at: new Date().toISOString() });
     setSaving(false); if (error) setMsg("Couldn't save: " + error.message); else onClose();
   }
   return (
     <Overlay onClose={onClose}>
       <h2>About me</h2>
       <p className="hint" style={{ marginTop: -6 }}>Optional. Every bot quietly takes this into account, so you don&apos;t have to repeat your situation. Only you and your bots see it.</p>
-      <div className="f"><textarea aria-label="About me" maxLength={1500} rows={8} value={about} disabled={!loaded} onChange={(e) => setAbout(e.target.value)}
+      <div className="f"><label htmlFor="region">Where you live</label><input type="text" id="region" maxLength={60} value={region} disabled={!loaded} onChange={(e) => setRegion(e.target.value)} placeholder="Singapore" /><div className="hint">Bots use local prices, laws and services for this place (for Singapore: SGD, CPF, HDB, MOM and so on).</div></div>
+      <div className="f"><label htmlFor="aboutme">About you</label><textarea id="aboutme" aria-label="About me" maxLength={1500} rows={8} value={about} disabled={!loaded} onChange={(e) => setAbout(e.target.value)}
         placeholder={"e.g. I'm 34, live in Singapore, married with two kids (5 and 8). I work in marketing. My mum lives with us. I value family time and stability, and I'm trying to save for a home."} />
         <div className="hint">{about.length}/1500. Don&apos;t include passwords, ID numbers or anything you wouldn&apos;t tell a trusted friend.</div></div>
       {msg && <p className="errtxt">{msg}</p>}

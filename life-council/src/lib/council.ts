@@ -5,6 +5,13 @@ import type { Bot, BotDraft, ChatEvent, Council, CouncilDraft, Msg, Style } from
 const LEN = { brief: "Keep it to 1-3 sentences.", balanced: "Keep it under 90 words.", detailed: "You may go up to 180 words." } as const;
 const MAXTOK = { brief: 1500, balanced: 3000, detailed: 5000 } as const;
 
+// Where the user lives shapes every answer: money, laws, institutions, prices, apps and norms.
+export function localContext(region?: string): string {
+  const r = (region || "Singapore").trim().slice(0, 60) || "Singapore";
+  if (/^singapore$/i.test(r)) return `LOCAL CONTEXT: the user lives in Singapore. Answer for Singapore unless they say otherwise: SGD and realistic local prices and salaries; CPF (OA/SA/MediSave), SRS, HDB/BTO/resale and condo rules, MOE schools and PSLE, MOM work passes, IRAS taxes, SkillsFuture, MediShield Life, NS, and local options like PayNow, Grab, Carousell, Shopee, polyclinics and Family Service Centres. Mention Singapore laws, norms and multi-generational family life where relevant. Don't default to US/UK terms (401k, SAT, GP surgery, etc.). Only use Singlish if the user does.`;
+  return `LOCAL CONTEXT: the user lives in ${r}. Use that country's currency, realistic local prices, laws, institutions, services and norms unless they say otherwise.`;
+}
+
 export function transcript(history: Msg[], n = 40): string {
   return history.filter((m) => m.role !== "note").slice(-n).map((m) =>
     m.role === "user" ? `You (the human): ${m.content}`
@@ -12,13 +19,14 @@ export function transcript(history: Msg[], n = 40): string {
     : `${m.bot_name || "A bot"}: ${m.content}`).join("\n\n");
 }
 
-export function botSystem(b: Bot, c: Council, members: Bot[], about?: string): string {
+export function botSystem(b: Bot, c: Council, members: Bot[], about?: string, region?: string): string {
   const others = members.filter((x) => x.id !== b.id);
   return [
     `You are ${b.name}, a bot the user designed, chatting in ${c.direct ? "a one-on-one chat" : `a group chat called "${c.name}"`} on Life Council, an app for thinking through life questions.`,
     c.purpose ? `Purpose of this chat: ${c.purpose}` : "",
     others.length ? `Other bots here: ${others.map((o) => `${o.name} (${o.tagline || "no tagline"})`).join("; ")}.` : "",
     `\nYOUR PERSONALITY AND INSTRUCTIONS, written by the user:\n${b.persona}`,
+    `\n${localContext(region)}`,
     about?.trim() ? `\nWHAT THE USER HAS SHARED ABOUT THEMSELVES (private background: use it naturally where relevant, don't repeat it back or mention this note):\n${about.trim().slice(0, 1500)}` : "",
     `\nHOW TO TALK: like a sharp, up-to-date friend texting in ${new Date().getFullYear()}, not a philosopher. Practical over philosophical:
 - Lead with your actual take or recommendation in the first sentence.
@@ -31,12 +39,12 @@ export function botSystem(b: Bot, c: Council, members: Bot[], about?: string): s
 }
 
 export const pickPrompt = (members: Bot[], history: Msg[], text: string) =>
-  `A person wrote this message in a group chat with advisor bots. Decide two things.
+  `Classify a message in a group chat with advisor bots. Answer fast. Decide two things.
 crisis: true only if the message suggests risk of self-harm, suicide, abuse or immediate danger.
 speakers: the ids of the 1-2 bots best placed to answer, chosen from: ${members.map((b) => `${b.id} = ${b.name} (${b.tagline || b.persona.slice(0, 80)})`).join("; ")}.
 
 RECENT CHAT:
-${transcript(history, 6) || "(empty)"}
+${transcript(history, 4).slice(-1500) || "(empty)"}
 
 NEW MESSAGE:
 ${text}`;
@@ -51,6 +59,8 @@ ${transcript(history, 60)}`;
 export interface TurnInput {
   action: "send" | "more" | "summarize" | "review";
   about?: string;
+  region?: string;
+  log?: (line: string) => void;
   text?: string; who?: string;
   council: Council; bots: Record<string, Bot>; history: Msg[];
   llm: LLM; signal: AbortSignal;
@@ -59,24 +69,39 @@ export interface TurnInput {
   spend: (kind: string) => Promise<void>;
 }
 
-async function botTurn(b: Bot, task: string, i: TurnInput, members: Bot[]) {
+// One bot's reply. With a gate, the reply is generated right away but held back until the gate opens
+// (used to start the first bot while the safety check is still running); a closed gate discards it.
+async function botTurn(b: Bot, task: string, i: TurnInput, members: Bot[], gate?: Promise<boolean>): Promise<void> {
   if (i.signal.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
   await i.spend("reply");
-  i.emit({ t: "start", botId: b.id, name: b.name });
-  let partial = "";
+  const local = new AbortController();
+  const onAbort = () => local.abort(); i.signal.addEventListener("abort", onAbort);
+  const t0 = Date.now(); let first = 0;
+  let open = !gate, started = false, blocked = false, buf = "", partial = "";
+  const startEmit = () => { if (!started) { started = true; i.emit({ t: "start", botId: b.id, name: b.name }); } };
+  if (open) startEmit();
+  const gated = gate?.then((ok) => {
+    if (ok) { open = true; startEmit(); if (buf) { i.emit({ t: "delta", text: buf }); buf = ""; } }
+    else { blocked = true; local.abort(); }
+  });
   try {
     const r = await i.llm.stream({
-      system: botSystem(b, i.council, members, i.about), tier: b.tier, maxTokens: MAXTOK[b.style] ?? 3000, signal: i.signal,
+      system: botSystem(b, i.council, members, i.about, i.region), tier: b.tier, maxTokens: MAXTOK[b.style] ?? 3000, signal: local.signal,
       prompt: `CONVERSATION SO FAR (oldest first):\n${transcript(i.history) || "(empty)"}\n\n${task}`,
-      onText: (d) => { partial += d; i.emit({ t: "delta", text: d }); },
+      onText: (d) => { if (!first) first = Date.now(); partial += d; if (open) i.emit({ t: "delta", text: d }); else buf += d; },
     });
+    if (gated) await gated;
+    if (blocked) return;
     const content = r.refused ? "(I'd rather not answer that one.)" : r.text || "(No reply)";
     const saved = await i.save({ role: "bot", bot_id: b.id, bot_name: b.name, content });
     i.history.push(saved); i.emit({ t: "end", msg: saved });
+    i.log?.(`bot=${b.tier} first_token_ms=${first ? first - t0 : -1} total_ms=${Date.now() - t0}${gate ? " speculative" : ""}`);
   } catch (e) {
-    if (partial.trim()) { const saved = await i.save({ role: "bot", bot_id: b.id, bot_name: b.name, content: partial.trim() + " …" }); i.history.push(saved); i.emit({ t: "end", msg: saved }); }
+    if (gated) await gated.catch(() => {});
+    if (blocked) return;
+    if (partial.trim() && open) { const saved = await i.save({ role: "bot", bot_id: b.id, bot_name: b.name, content: partial.trim() + " …" }); i.history.push(saved); i.emit({ t: "end", msg: saved }); }
     throw e;
-  }
+  } finally { i.signal.removeEventListener("abort", onAbort); }
 }
 
 export async function runTurn(i: TurnInput): Promise<void> {
@@ -115,22 +140,35 @@ export async function runTurn(i: TurnInput): Promise<void> {
   if (!text) return;
   const u = await i.save({ role: "user", content: text });
   i.history.push(u); i.emit({ t: "msg", msg: u });
-  const p = await i.llm.pick(pickPrompt(members, i.history.slice(0, -1), text), i.signal).catch((e) => { if (i.signal.aborted) throw e; return { crisis: false, speakers: [] as string[] }; });
-  if (p.crisis) { const n = await i.save({ role: "note", content: "crisis", data: { alert: true } }); i.emit({ t: "msg", msg: n }); return; }
   const low = text.toLowerCase();
   const named = members.filter((b) => low.includes("@" + b.name.toLowerCase()));
-  const mode = i.who || i.council.mode || "all";
-  const picked = p.speakers.map((id) => i.bots[id]).filter((b) => b && i.council.member_ids.includes(b.id));
-  const who = named.length ? named
+  const mode = i.who || i.council.mode || "auto";
+  // When we already know who answers (mentions, "Only X", Everyone, 1:1), start the first bot while the safety check runs.
+  const known = named.length ? named
     : i.bots[mode] && i.council.member_ids.includes(mode) ? [i.bots[mode]]
-    : i.council.direct || mode === "all" ? members
-    : picked.length ? picked.slice(0, 2) : [members[0]];
-  for (const b of who) await botTurn(b, `Now write ${b.name}'s reply to the human's latest message${who.length > 1 ? ", taking into account what the others already said" : ""}.`, i, members);
+    : i.council.direct || mode === "all" ? members : null;
+  const task = (b: Bot, n: number) => `Now write ${b.name}'s reply to the human's latest message${n > 1 ? ", taking into account what the others already said" : ""}.`;
+  const tp = Date.now();
+  const pickP = i.llm.pick(pickPrompt(members, i.history.slice(0, -1), text), i.signal)
+    .catch((e) => { if (i.signal.aborted) throw e; return { crisis: false, speakers: [] as string[] }; })
+    .then((p) => { i.log?.(`pick_ms=${Date.now() - tp}`); return p; });
+  const firstRun = known ? botTurn(known[0], task(known[0], known.length), i, members, pickP.then((p) => !p.crisis, () => false)) : null;
+  const p = await pickP;
+  if (p.crisis) {
+    if (firstRun) await firstRun.catch(() => {});
+    const n = await i.save({ role: "note", content: "crisis", data: { alert: true } }); i.emit({ t: "msg", msg: n }); return;
+  }
+  const picked = p.speakers.map((id) => i.bots[id]).filter((b) => b && i.council.member_ids.includes(b.id));
+  const who = known ?? (picked.length ? picked.slice(0, 2) : [members[0]]);
+  for (let k = 0; k < who.length; k++) {
+    if (k === 0 && firstRun) { await firstRun; continue; }
+    await botTurn(who[k], task(who[k], who.length), i, members);
+  }
 }
 
 // ---------- AI helpers for building councils and bots ----------
 
-export const councilDraftPrompt = (description: string, about?: string) =>
+export const councilDraftPrompt = (description: string, about?: string, region?: string) =>
   `Someone wants to set up a "council" of AI advisor bots to help them think through a topic in their life.
 Design the council for what they describe below.
 
@@ -151,11 +189,12 @@ Rules:
 - avatar: one emoji that fits the bot.
 - Council name: at most 40 characters. purpose: one sentence, at most 200 characters, describing what the person wants help with.
 - Write in the same language the person used.
+- ${localContext(region)} Make the bots' expertise and examples fit that place.
 
 WHAT THEY WANT TO TALK THROUGH:
 ${description}${about?.trim() ? `\n\nBACKGROUND THEY HAVE SHARED ABOUT THEMSELVES (use it to tailor the council):\n${about.trim().slice(0, 1500)}` : ""}`;
 
-export const botFromDescriptionPrompt = (description: string, purpose?: string) =>
+export const botFromDescriptionPrompt = (description: string, purpose?: string, region?: string) =>
   `Create one AI advisor bot for a life-advice group chat, from the owner's description of who they want below.
 Return:
 - name: 1-3 words, at most 30 characters, memorable and fitting.
@@ -164,7 +203,7 @@ Return:
 - style: "brief", "balanced" or "detailed", whichever suits how this character would talk.
 - avatar: one emoji that fits the character.
 Make it a modern, practical character who talks in plain, concrete language (steps, numbers, tools, examples), not abstract wisdom, unless the owner asks for something else.
-The bot is a fictional archetype. Never impersonate a real, named, living person; if asked for one, create an archetype "inspired by" their public ideas and name it that way. It must not claim to be a licensed doctor, lawyer, therapist or financial adviser. Write in the owner's language.${purpose ? `\n\nThe bot will join a council whose purpose is: ${purpose}` : ""}
+The bot is a fictional archetype. Never impersonate a real, named, living person; if asked for one, create an archetype "inspired by" their public ideas and name it that way. It must not claim to be a licensed doctor, lawyer, therapist or financial adviser. Write in the owner's language. ${localContext(region)}${purpose ? `\n\nThe bot will join a council whose purpose is: ${purpose}` : ""}
 
 OWNER'S DESCRIPTION:
 ${description}`;

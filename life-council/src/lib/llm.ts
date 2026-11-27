@@ -20,7 +20,7 @@ const FAST = () => process.env.GEMINI_MODEL_FAST || MAIN();
 const route = (tier: Tier) =>
   tier === "quick" ? { model: FAST(), level: ThinkingLevel.MINIMAL }
   : tier === "complex" ? { model: MAIN(), level: ThinkingLevel.HIGH }
-  : { model: MAIN(), level: ThinkingLevel.LOW };
+  : { model: MAIN(), level: ThinkingLevel.MINIMAL }; // chat replies don't need a reasoning pass; it only delays the first word
 
 const BLOCKED = new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"]);
 
@@ -76,7 +76,7 @@ export function geminiLLM(): LLM {
       return { text: text.trim(), refused: refused && !text.trim() };
     },
     async pick(prompt, signal) {
-      return (await json(FAST(), ThinkingLevel.MINIMAL, prompt, PickSchema, 1024, signal)) ?? { crisis: false, speakers: [] };
+      return (await json(FAST(), ThinkingLevel.MINIMAL, prompt, PickSchema, 300, signal)) ?? { crisis: false, speakers: [] };
     },
     async summarize(prompt, signal) {
       const s = await json(MAIN(), ThinkingLevel.HIGH, prompt, SummarySchema, 16000, signal);

@@ -20,18 +20,21 @@ export async function POST(req: Request) {
   const action = body?.action === "more" || body?.action === "summarize" || body?.action === "review" ? body.action : "send";
   if (!body?.councilId) return bad("bad_request", "Missing council.", 400);
 
-  // Row-level security limits every query below to this user's own rows.
-  const { data: council } = await supabase.from("councils").select("*").eq("id", body.councilId).maybeSingle<Council>();
+  // Row-level security limits every query below to this user's own rows. Independent reads run in parallel.
+  const t0 = Date.now();
+  const since = new Date(Date.now() - 864e5).toISOString();
+  const [{ data: council }, { data: recent }, { count }, { data: prof }] = await Promise.all([
+    supabase.from("councils").select("*").eq("id", body.councilId).maybeSingle<Council>(),
+    supabase.from("messages").select("*").eq("council_id", body.councilId).order("id", { ascending: false }).limit(60),
+    supabase.from("usage").select("id", { count: "exact", head: true }).gte("created_at", since),
+    supabase.from("profiles").select("about, region").maybeSingle<{ about: string; region: string }>(),
+  ]);
   if (!council) return bad("not_found", "That council doesn't exist any more.", 404);
   const { data: botRows } = council.member_ids.length ? await supabase.from("bots").select("*").in("id", council.member_ids) : { data: [] as Bot[] };
   const bots = Object.fromEntries((botRows as Bot[] || []).map((b) => [b.id, b]));
-  const { data: recent } = await supabase.from("messages").select("*").eq("council_id", council.id).order("id", { ascending: false }).limit(60);
   const history = ((recent as Msg[]) || []).reverse();
-
-  const { data: prof } = await supabase.from("profiles").select("about").maybeSingle<{ about: string }>();
-  const since = new Date(Date.now() - 864e5).toISOString();
-  const { count } = await supabase.from("usage").select("id", { count: "exact", head: true }).gte("created_at", since);
   let used = count ?? 0;
+  const loadMs = Date.now() - t0;
   const limit = dailyLimit();
 
   const ctl = new AbortController();
@@ -43,7 +46,7 @@ export async function POST(req: Request) {
       const emit = (e: ChatEvent) => { try { controller.enqueue(enc.encode(JSON.stringify(e) + "\n")); } catch { /* client went away */ } };
       try {
         await runTurn({
-          action, about: prof?.about, text: body.text, who: body.who, council, bots, history, llm: geminiLLM(), signal: ctl.signal, emit,
+          action, about: prof?.about, region: prof?.region, log: (line) => console.log(`[timing] action=${action} load_ms=${loadMs} ${line}`), text: body.text, who: body.who, council, bots, history, llm: geminiLLM(), signal: ctl.signal, emit,
           save: async (m) => {
             const { data, error } = await supabase.from("messages").insert({ ...m, council_id: council.id }).select().single<Msg>();
             if (error || !data) throw new Error("save failed: " + error?.message);

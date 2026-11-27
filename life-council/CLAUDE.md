@@ -28,9 +28,11 @@ concrete options with trade-offs. The goal is better *thinking*, not a single "c
 Read `docs/ARCHITECTURE.md` and `docs/DEBATE_PROTOCOL.md` for background.
 
 ## v1 layout
-- `src/lib/llm.ts`: the only module that imports `@google/genai`. Bot tiers map to models and thinking levels: Fast→`GEMINI_MODEL_FAST` at MINIMAL, Balanced→`GEMINI_MODEL` at LOW, Deep→`GEMINI_MODEL` at HIGH.
+- `src/lib/llm.ts`: the only module that imports `@google/genai`. Bot tiers map to models and thinking levels: Fast→`GEMINI_MODEL_FAST` at MINIMAL, Balanced→`GEMINI_MODEL` at MINIMAL (chat replies don't need a reasoning pass), Deep→`GEMINI_MODEL` at HIGH.
   If a model rejects a thinking level, the call retries once without it. The speaker check and summaries use JSON mode (`responseMimeType` + `responseJsonSchema` from zod), validated with zod. Safety-blocked replies count as refusals.
 - `src/lib/council.ts`: turn logic (who speaks, prompts, order) with no I/O. It is unit-tested in `test/council.test.ts` with a fake LLM.
+- **Speed:** the chat route loads council, messages, usage and profile in parallel. When the speakers are already known (1:1, Everyone, Only X, @mention), the first bot starts during the safety/speaker check and its text is held back until the check passes (discarded on a crisis). Server logs `[timing] load_ms pick_ms first_token_ms total_ms` lines; Vercel Hobby keeps them for 1 hour.
+- **Local context:** `localContext(region)` in `council.ts` adds Singapore specifics (SGD, CPF, HDB, MOM, MOE, IRAS, SkillsFuture...) to every bot and draft by default; `profiles.region` (About me → Where you live) overrides it. The crisis note shows Singapore helplines first (995, SOS 1767, IMH 6389 2222).
 - `src/app/api/chat/route.ts`: checks auth, the invite list and the daily limit, loads data under RLS, and streams NDJSON events (`msg`, `start`, `delta`, `end`, `error`).
 - `src/components/Wizard.tsx`: the "describe it, get a council" flow. `/api/assist` (action `council`) drafts 3-6 bots with Gemini JSON mode, the user edits every bot, then the client inserts the bots and the council.
 - `src/app/api/assist/route.ts`: AI helpers (`council` draft, `bot` from a description, `persona` writer). Each call counts toward the daily limit. Shared auth/invite/limit checks live in `src/lib/guard.ts`.

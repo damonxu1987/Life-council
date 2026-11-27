@@ -58,7 +58,8 @@ describe("send", () => {
   });
   it("crisis stops the bots", async () => {
     const f = fakeLLM({ crisis: true }); const r = run({ llm: f.llm }); await r.p;
-    expect(f.calls.length).toBe(0); expect(r.saved.at(-1)?.data?.alert).toBe(true); expect(r.spent()).toBe(0);
+    expect(r.saved.filter((m) => m.role === "bot").length).toBe(0); expect(r.saved.at(-1)?.data?.alert).toBe(true);
+    expect(r.events.some((e) => e.t === "start" || e.t === "delta")).toBe(false); expect(r.spent()).toBeLessThanOrEqual(1);
   });
   it("a refusal is replaced by a polite line and the others continue", async () => {
     const f = fakeLLM({ refuse: "Optimist" }); const r = run({ llm: f.llm }); await r.p;
@@ -146,5 +147,36 @@ describe("about me and review round", () => {
   it("cleanDraft keeps a short emoji avatar", () => {
     const d = cleanDraft({ name: "N", purpose: "", bots: [{ name: "A", tagline: "", persona: "p", style: "brief", avatar: "🧭🧭🧭 long" }] });
     expect([...d.bots[0].avatar!].length).toBeLessThanOrEqual(2);
+  });
+});
+
+describe("Singapore context and speed", () => {
+  it("bots get Singapore context by default", () => {
+    const sys = botSystem(B[0], council(), B);
+    expect(sys).toContain("lives in Singapore"); expect(sys).toContain("CPF");
+  });
+  it("another region replaces the Singapore defaults", () => {
+    const sys = botSystem(B[0], council(), B, "", "Malaysia");
+    expect(sys).toContain("lives in Malaysia"); expect(sys).not.toContain("CPF");
+  });
+  it("'Only X' mode starts the bot while the safety check runs, and shows it once the check passes", async () => {
+    let releasePick: (v: { crisis: boolean; speakers: string[] }) => void = () => {};
+    const f = fakeLLM(); const order: string[] = [];
+    f.llm.pick = () => new Promise((r) => { releasePick = r; });
+    const orig = f.llm.stream; f.llm.stream = async (a) => { order.push("stream-start"); return orig(a); };
+    const r = run({ llm: f.llm, who: "b" });
+    await new Promise((x) => setTimeout(x, 10));
+    expect(order).toEqual(["stream-start"]); expect(r.events.some((e) => e.t === "start")).toBe(false);
+    releasePick({ crisis: false, speakers: [] }); await r.p;
+    expect(r.saved.filter((m) => m.role === "bot").map((m) => m.bot_name)).toEqual(["Optimist"]);
+    expect(r.events.findIndex((e) => e.t === "start")).toBeGreaterThan(-1);
+  });
+  it("a crisis discards the head-start reply", async () => {
+    let releasePick: (v: { crisis: boolean; speakers: string[] }) => void = () => {};
+    const f = fakeLLM(); f.llm.pick = () => new Promise((r) => { releasePick = r; });
+    const r = run({ llm: f.llm, who: "b" });
+    await new Promise((x) => setTimeout(x, 10)); releasePick({ crisis: true, speakers: [] }); await r.p;
+    expect(r.saved.filter((m) => m.role === "bot").length).toBe(0); expect(r.saved.at(-1)?.data?.alert).toBe(true);
+    expect(r.events.some((e) => e.t === "delta" || e.t === "start")).toBe(false);
   });
 });
