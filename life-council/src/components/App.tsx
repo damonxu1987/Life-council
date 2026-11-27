@@ -1,4 +1,5 @@
 "use client";
+import { byVendor, loadModels, priceLabel, type ModelsInfo } from "@/lib/models-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Bot, ChatEvent, Council, Decision, Doc, Msg, Style, Tier, Vote } from "@/lib/types";
@@ -531,9 +532,6 @@ function AboutMe({ sb, onClose }: { sb: SB; onClose: () => void }) {
 // Short label for a bot's AI model, e.g. "Claude" or "GPT". Empty for the default (Gemini).
 const VENDOR_SHORT: [string, string][] = [["anthropic/", "Claude"], ["openai/", "GPT"], ["google/", "Gemini"], ["x-ai/", "Grok"], ["deepseek/", "DeepSeek"], ["meta-llama/", "Llama"], ["mistralai/", "Mistral"], ["qwen/", "Qwen"]];
 const modelShort = (id?: string) => (id ? VENDOR_SHORT.find(([p]) => id.startsWith(p))?.[1] || id.split("/")[0] : "");
-type ModelsInfo = { enabled: boolean; defaultName: string; models: { id: string; name: string; vendor: string; promptPerM: number; completionPerM: number }[]; error?: string };
-let modelsCache: Promise<ModelsInfo> | null = null;
-const loadModels = () => (modelsCache ??= fetch("/api/models").then((r) => r.json()).catch(() => ({ enabled: false, defaultName: "", models: [], error: "Couldn't load models." })));
 
 const STANCE_LABEL = { YES: "Yes", NO: "No", DEPENDS: "Depends" } as const;
 const RATINGS = ["Regret it", "Unsure", "Okay", "Good", "Great call"];
@@ -803,8 +801,8 @@ function BotEditor({ sb, bot, draft, count, onClose, onSaved, onDeleted, onChat,
         <select id="bmodel" value={f.model} onChange={set("model")} disabled={!models}>
           <option value="">Default: Gemini ({models?.defaultName || "app default"})</option>
           {f.model && models && !models.models.some((m) => m.id === f.model) && <option value={f.model}>{f.model} (not on the approved list: falls back to default)</option>}
-          {Object.entries((models?.models || []).reduce<Record<string, ModelsInfo["models"]>>((g, m) => { (g[m.vendor] ||= []).push(m); return g; }, {})).map(([v, ms]) => (
-            <optgroup key={v} label={v}>{ms.map((m) => <option key={m.id} value={m.id}>{m.name} · ${m.completionPerM < 0.01 ? "free" : m.completionPerM.toFixed(m.completionPerM < 1 ? 2 : 0) + "/M out"}</option>)}</optgroup>
+          {byVendor(models?.models || []).map(([v, ms]) => (
+            <optgroup key={v} label={v}>{ms.map((m) => <option key={m.id} value={m.id}>{m.name} · {priceLabel(m)}</option>)}</optgroup>
           ))}
         </select>
         <div className="hint">{!models ? "Loading models…" : !models.enabled ? "Only the default is available. To offer Claude, GPT, Grok, DeepSeek and others, the app owner adds an OpenRouter key (see DEPLOY.md)." : models.error ? models.error : "Mixing models in one council gives more genuinely different opinions. Prices are per 1M output tokens."}</div>

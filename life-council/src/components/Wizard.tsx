@@ -5,6 +5,7 @@ import type { supabaseBrowser } from "@/lib/supabase/client";
 import type { Bot, BotDraft, Council, CouncilDraft, Style, Tier } from "@/lib/types";
 import { BIG_COUNCIL, defaultMode } from "@/lib/council";
 import { PACKS } from "@/lib/packs";
+import { byVendor, loadModels, priceLabel, type ModelsInfo } from "@/lib/models-client";
 
 export const COLORS = ["#2f7fd8", "#e88a10", "#6b5bd6", "#d93b72", "#8a6a3b", "#3d4a52", "#2a9d8f", "#c2410c", "#4d7c0f", "#0891b2"];
 const EXAMPLES = [
@@ -15,7 +16,7 @@ const EXAMPLES = [
   "Should I go back to school for a master's degree at 32?",
   "Helping my teenage son who is struggling at school.",
 ];
-type Draft = BotDraft & { key: number; color: string; tier: Tier };
+type Draft = BotDraft & { key: number; color: string; tier: Tier; model?: string };
 type SB = ReturnType<typeof supabaseBrowser>;
 
 export default function Wizard({ sb, bots, onCreated, onManual, onStarter }: {
@@ -28,6 +29,8 @@ export default function Wizard({ sb, bots, onCreated, onManual, onStarter }: {
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [extra, setExtra] = useState<string[]>([]);
   const [err, setErr] = useState(""); const [saving, setSaving] = useState(false);
+  const [models, setModels] = useState<ModelsInfo | null>(null);
+  useEffect(() => { loadModels().then(setModels); }, []);
   const keyN = useRef(0); const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (window.innerWidth > 800) box.current?.focus(); }, []);
   useEffect(() => { const t = box.current; if (t) { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 220) + "px"; } }, [desc]);
@@ -63,7 +66,7 @@ export default function Wizard({ sb, bots, onCreated, onManual, onStarter }: {
     setSaving(true); setErr("");
     let newBots: Bot[] = [];
     if (ready.length) {
-      const { data, error } = await sb.from("bots").insert(ready.map((d) => ({ name: d.name.trim().slice(0, 30), tagline: d.tagline.trim().slice(0, 60), persona: d.persona.trim().slice(0, 2000), color: d.color, style: d.style, tier: d.tier, avatar: (d.avatar || "").slice(0, 8) }))).select();
+      const { data, error } = await sb.from("bots").insert(ready.map((d) => ({ name: d.name.trim().slice(0, 30), tagline: d.tagline.trim().slice(0, 60), persona: d.persona.trim().slice(0, 2000), color: d.color, style: d.style, tier: d.tier, avatar: (d.avatar || "").slice(0, 8), model: (d.model || "").slice(0, 120) }))).select();
       if (error || !data) { setSaving(false); setErr("Couldn't save the bots: " + (error?.message || "unknown error")); return; }
       newBots = data as Bot[];
     }
@@ -126,6 +129,11 @@ export default function Wizard({ sb, bots, onCreated, onManual, onStarter }: {
             <div className="bc-row">
               <select value={d.style} aria-label="Reply length" onChange={(e) => upd(d.key, { style: e.target.value as Style })}><option value="brief">Brief replies</option><option value="balanced">Balanced replies</option><option value="detailed">Detailed replies</option></select>
               <select value={d.tier} aria-label="Thinking" onChange={(e) => upd(d.key, { tier: e.target.value as Tier })}><option value="quick">Fast thinking</option><option value="default">Balanced thinking</option><option value="complex">Deep thinking</option></select>
+              {models?.enabled && models.models.length > 0 && (
+                <select value={d.model || ""} aria-label="AI model" onChange={(e) => upd(d.key, { model: e.target.value })}>
+                  <option value="">Gemini (default)</option>
+                  {byVendor(models.models).map(([v, ms]) => <optgroup key={v} label={v}>{ms.map((m) => <option key={m.id} value={m.id}>{m.name} · {priceLabel(m)}</option>)}</optgroup>)}
+                </select>)}
             </div>
           </div>
         ))}
