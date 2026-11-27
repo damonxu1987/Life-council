@@ -1,5 +1,6 @@
 "use client";
 import { byVendor, loadModels, priceLabel, type ModelsInfo } from "@/lib/models-client";
+import { FITS, modelForFit, type Fit } from "@/lib/fit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Bot, ChatEvent, Council, Decision, Doc, Msg, Style, Tier, Vote } from "@/lib/types";
@@ -733,6 +734,7 @@ function BotEditor({ sb, bot, draft, count, onClose, onSaved, onDeleted, onChat,
   const [f, setF] = useState({ name: src?.name || "", tagline: src?.tagline || "", persona: src?.persona || "", color: src?.color || COLORS[count % COLORS.length], style: (src?.style || "balanced") as Style, tier: (src?.tier || "default") as Tier, avatar: src?.avatar || "", model: src?.model || "" });
   const [models, setModels] = useState<ModelsInfo | null>(null);
   useEffect(() => { loadModels().then(setModels); }, []);
+  const [fitNote, setFitNote] = useState("");
   const [err, setErr] = useState(""); const [saving, setSaving] = useState(false); const [writing, setWriting] = useState(false);
   const [about, setAbout] = useState(""); const [drafting, setDrafting] = useState(false);
   async function createFromDescription() {
@@ -742,7 +744,11 @@ function BotEditor({ sb, bot, draft, count, onClose, onSaved, onDeleted, onChat,
       const res = await fetch("/api/assist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "bot", description: about }) });
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.bot) setErr(j.message || "Couldn't create it. Try again.");
-      else setF((x) => ({ ...x, name: j.bot.name, tagline: j.bot.tagline, persona: j.bot.persona, style: j.bot.style, avatar: j.bot.avatar || x.avatar }));
+      else {
+        const m = models?.enabled ? modelForFit(j.bot.fit, models.picks) : "";
+        setF((x) => ({ ...x, name: j.bot.name, tagline: j.bot.tagline, persona: j.bot.persona, style: j.bot.style, avatar: j.bot.avatar || x.avatar, model: m }));
+        setFitNote(models?.enabled && j.bot.fit ? (m ? `Matched to ${FITS[j.bot.fit as Fit].label}: ${FITS[j.bot.fit as Fit].why}.` : `Uses Gemini: ${FITS.gemini.why}.`) : "");
+      }
     } catch { setErr("Connection lost. Try again."); }
     setDrafting(false);
   }
@@ -798,13 +804,14 @@ function BotEditor({ sb, bot, draft, count, onClose, onSaved, onDeleted, onChat,
         <div><label htmlFor="bm">Thinking</label><select id="bm" value={f.tier} onChange={set("tier")} disabled={!!f.model}><option value="quick">Fast</option><option value="default">Balanced</option><option value="complex">Deep (slower)</option></select>{f.model && <div className="hint">Set by the chosen model.</div>}</div>
       </div>
       <div className="f"><label htmlFor="bmodel">AI model</label>
-        <select id="bmodel" value={f.model} onChange={set("model")} disabled={!models}>
+        <select id="bmodel" value={f.model} onChange={(e) => { set("model")(e); setFitNote(""); }} disabled={!models}>
           <option value="">Default: Gemini ({models?.defaultName || "app default"})</option>
           {f.model && models && !models.models.some((m) => m.id === f.model) && <option value={f.model}>{f.model} (not on the approved list: falls back to default)</option>}
           {byVendor(models?.models || []).map(([v, ms]) => (
             <optgroup key={v} label={v}>{ms.map((m) => <option key={m.id} value={m.id}>{m.name} · {priceLabel(m)}</option>)}</optgroup>
           ))}
         </select>
+        {fitNote && <div className="hint fitwhy">{fitNote} You can change it.</div>}
         <div className="hint">{!models ? "Loading models…" : !models.enabled ? "Only the default is available. To offer Claude, GPT, Grok, DeepSeek and others, the app owner adds an OpenRouter key (see DEPLOY.md)." : models.error ? models.error : "Mixing models in one council gives more genuinely different opinions. Prices are per 1M output tokens."}</div>
       </div>
       {err && <p className="errtxt">{err}</p>}

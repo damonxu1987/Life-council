@@ -1,14 +1,18 @@
 // OpenRouter access (one key for Claude, GPT, Gemini, Grok, DeepSeek, Llama and more). Server only.
 // Docs: https://openrouter.ai/docs (OpenAI-compatible chat completions with SSE streaming).
 
+import { pickModels } from "./fit";
+
 export class OpenRouterError extends Error {
   constructor(public status: number, message: string) { super(message); this.name = "OpenRouterError"; }
 }
 
 const BASE = () => process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1";
-export const openRouterEnabled = () => !!process.env.OPENROUTER_API_KEY;
+// OPENROUTER_API_KEY is the documented name; the other spellings are accepted so a renamed variable still works.
+const key = () => process.env.OPENROUTER_API_KEY || process.env.Openrouterapi || process.env.OPENROUTER_API || process.env.OPENROUTER_KEY || "";
+export const openRouterEnabled = () => !!key();
 
-export interface ORModel { id: string; name: string; vendor: string; promptPerM: number; completionPerM: number }
+export interface ORModel { id: string; name: string; vendor: string; promptPerM: number; completionPerM: number; created: number }
 
 // Friendly vendor names, also used to label bots in the UI.
 export const VENDORS: Record<string, string> = {
@@ -37,16 +41,19 @@ export async function listOpenRouterModels(): Promise<ORModel[]> {
   if (!allow.length) {
     const per: Record<string, number> = {};
     picked = picked.sort((a, b) => b.created - a.created).filter((m) => (per[m.vendor] = (per[m.vendor] || 0) + 1) <= 5);
+    // Always offer the cost-efficient model each bot family is auto-matched to.
+    const auto = Object.values(pickModels(all, Number(process.env.OPENROUTER_AUTO_MAX_PRICE) || 6));
+    picked = [...picked, ...all.filter((m) => auto.includes(m.id) && !picked.some((p) => p.id === m.id))];
   }
   return picked.sort((a, b) => a.vendor.localeCompare(b.vendor) || a.name.localeCompare(b.name))
-    .map(({ id, name, vendor, promptPerM, completionPerM }) => ({ id, name, vendor, promptPerM, completionPerM }));
+    .map(({ id, name, vendor, promptPerM, completionPerM, created }) => ({ id, name, vendor, promptPerM, completionPerM, created }));
 }
 
 export async function openRouterStream(a: { model: string; system: string; prompt: string; maxTokens: number; signal: AbortSignal; onText: (d: string) => void }) {
   const res = await fetch(`${BASE()}/chat/completions`, {
     method: "POST", signal: a.signal,
     headers: {
-      Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, "Content-Type": "application/json",
+      Authorization: `Bearer ${key()}`, "Content-Type": "application/json",
       "HTTP-Referer": process.env.APP_URL || "https://life-council.vercel.app", "X-Title": "Life Council",
     },
     body: JSON.stringify({ model: a.model, stream: true, max_tokens: a.maxTokens, messages: [{ role: "system", content: a.system }, { role: "user", content: a.prompt }] }),

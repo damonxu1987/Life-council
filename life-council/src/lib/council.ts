@@ -1,5 +1,6 @@
 // Who speaks, what each bot is told, and the order of turns. No I/O here except through the LLM and callbacks.
 import type { LLM } from "./llm";
+import { balanceFits, FIT_COUNCIL_RULE, FIT_GUIDE, FIT_KEYS } from "./fit";
 import type { Bot, BotDraft, ChatEvent, Council, CouncilDraft, Msg, Stance, Style, Vote } from "./types";
 
 const LEN = { brief: "Keep it to 1-3 sentences.", balanced: "Keep it under 90 words.", detailed: "You may go up to 180 words." } as const;
@@ -283,6 +284,8 @@ Rules:
 - persona: 2-4 sentences written to the bot in the second person ("You are..."), covering how it thinks, what it cares about, how it talks, and what it pushes back on.
 - style: "brief", "balanced" or "detailed".
 - avatar: one emoji that fits the bot.
+${FIT_GUIDE}
+${FIT_COUNCIL_RULE}
 - Council name: at most 40 characters. purpose: one sentence, at most 200 characters, describing what the person wants help with.
 - Write in the same language the person used.
 - ${localContext(region)} Make the bots' expertise and examples fit that place.
@@ -298,6 +301,7 @@ Return:
 - persona: 2-4 sentences written to the bot in the second person ("You are..."), covering who they are, how they think, what they care about, how they talk, and what they push back on.
 - style: "brief", "balanced" or "detailed", whichever suits how this character would talk.
 - avatar: one emoji that fits the character.
+${FIT_GUIDE}
 Make it a modern, practical character who talks in plain, concrete language (steps, numbers, tools, examples), not abstract wisdom, unless the owner asks for something else.
 The bot is a fictional archetype. Never impersonate a real, named, living person; if asked for one, create an archetype "inspired by" their public ideas and name it that way. It must not claim to be a licensed doctor, lawyer, therapist or financial adviser. Write in the owner's language. ${localContext(region)}${purpose ? `\n\nThe bot will join a council whose purpose is: ${purpose}` : ""}
 
@@ -322,8 +326,9 @@ export function cleanDraft(d: CouncilDraft): CouncilDraft {
     name: clip(b.name, 30) || "Advisor", tagline: clip(b.tagline, 60), persona: clip(b.persona, 2000) || "You are a thoughtful advisor.",
     style: STYLES.includes(b.style) ? b.style : "balanced",
     avatar: [...String(b.avatar ?? "").trim()].slice(0, 2).join("").slice(0, 8),
+    fit: b.fit && FIT_KEYS.includes(b.fit) ? b.fit : undefined,
   })).slice(0, 5);
-  return { name: clip(d.name, 40) || "My council", purpose: clip(d.purpose, 200), bots };
+  return { name: clip(d.name, 40) || "My council", purpose: clip(d.purpose, 200), bots: balanceFits(bots) };
 }
 
 // Above this size, "everyone replies" gets slow and costly; the UI warns about it.

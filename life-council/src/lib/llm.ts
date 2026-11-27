@@ -3,6 +3,7 @@ import { ApiError, GoogleGenAI, ThinkingLevel, type GenerateContentConfig } from
 import { z } from "zod/v4";
 import type { CouncilDraft, Summary, Tier } from "./types";
 import { OpenRouterError, openRouterStream } from "./openrouter";
+import { FIT_KEYS, type Fit } from "./fit";
 
 export interface StreamArgs { system: string; prompt: string; tier: Tier; maxTokens: number; signal: AbortSignal; onText: (delta: string) => void; model?: string }
 export interface LLM {
@@ -11,7 +12,7 @@ export interface LLM {
   summarize(prompt: string, signal: AbortSignal): Promise<Summary>;
   draftCouncil(prompt: string, signal: AbortSignal): Promise<CouncilDraft>;
   writePersona(prompt: string, signal: AbortSignal): Promise<{ tagline: string; persona: string }>;
-  draftBot(prompt: string, signal: AbortSignal): Promise<{ name: string; tagline: string; persona: string; style: "brief" | "balanced" | "detailed"; avatar?: string }>;
+  draftBot(prompt: string, signal: AbortSignal): Promise<{ name: string; tagline: string; persona: string; style: "brief" | "balanced" | "detailed"; avatar?: string; fit?: Fit }>;
 }
 
 // GEMINI_MODEL answers Balanced and Deep bots and writes summaries.
@@ -34,10 +35,10 @@ const SummarySchema = z.object({
 
 const DraftSchema = z.object({
   name: z.string(), purpose: z.string(),
-  bots: z.array(z.object({ name: z.string(), tagline: z.string(), persona: z.string(), style: z.enum(["brief", "balanced", "detailed"]), avatar: z.string().optional() })).min(1).max(6),
+  bots: z.array(z.object({ name: z.string(), tagline: z.string(), persona: z.string(), style: z.enum(["brief", "balanced", "detailed"]), avatar: z.string().optional(), fit: z.enum(FIT_KEYS as [Fit, ...Fit[]]).optional() })).min(1).max(6),
 });
 const PersonaSchema = z.object({ tagline: z.string(), persona: z.string() });
-const BotSchema = z.object({ name: z.string(), tagline: z.string(), persona: z.string(), style: z.enum(["brief", "balanced", "detailed"]), avatar: z.string().optional() });
+const BotSchema = z.object({ name: z.string(), tagline: z.string(), persona: z.string(), style: z.enum(["brief", "balanced", "detailed"]), avatar: z.string().optional(), fit: z.enum(FIT_KEYS as [Fit, ...Fit[]]).optional() });
 
 // Some models don't accept every thinking level. If the request is rejected for that, retry once without it.
 async function withThinkingFallback<T>(cfg: GenerateContentConfig, run: (c: GenerateContentConfig) => Promise<T>): Promise<T> {

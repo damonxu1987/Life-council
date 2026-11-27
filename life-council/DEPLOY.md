@@ -63,3 +63,6 @@ Bots use Gemini by default. With OpenRouter, each bot can use a different model 
 2. Recommended: in OpenRouter **Settings → Privacy**, allow only providers that don't train on or store prompts.
 3. In Vercel → Settings → Environment Variables, add `OPENROUTER_API_KEY`. Recommended: add `OPENROUTER_MODELS` with the exact model ids friends may pick, comma-separated (copy them from https://openrouter.ai/models). Without it, the app offers the newest few models per vendor that cost at most `OPENROUTER_MAX_PRICE` USD per 1M output tokens (default 20).
 4. Redeploy. Each bot's editor then has an **AI model** list. The server ignores any model not on the approved list.
+
+### Auto-matched models
+When bots are generated (AI draft, ready-made pack, or Fill in with AI), each bot gets the model family that suits its behaviour, with exactly one bot per council on Gemini. Each family uses a cost-efficient model (newest under `OPENROUTER_AUTO_MAX_PRICE`, default $6 per 1M output tokens), never a flagship or reasoning model. Every choice can be changed in the dropdown. The key may be named `OPENROUTER_API_KEY` (preferred) or `Openrouterapi`.

@@ -1,6 +1,7 @@
 // The AI models a bot can use: the Gemini default plus the owner's approved OpenRouter models.
 import { guard } from "@/lib/guard";
 import { listOpenRouterModels, openRouterEnabled } from "@/lib/openrouter";
+import { pickModels } from "@/lib/fit";
 
 export const runtime = "nodejs";
 
@@ -9,6 +10,10 @@ export async function GET() {
   if (g instanceof Response) return g;
   const defaultName = process.env.GEMINI_MODEL || "gemini-3.8-flash";
   if (!openRouterEnabled()) return Response.json({ enabled: false, defaultName, models: [] });
-  try { return Response.json({ enabled: true, defaultName, models: await listOpenRouterModels() }); }
+  try {
+    const models = await listOpenRouterModels();
+    // Suggested model per family for auto-matching new bots (cost-efficient; OPENROUTER_AUTO_MAX_PRICE in USD per 1M output tokens).
+    return Response.json({ enabled: true, defaultName, models, picks: pickModels(models, Number(process.env.OPENROUTER_AUTO_MAX_PRICE) || 6) });
+  }
   catch { return Response.json({ enabled: true, defaultName, models: [], error: "Couldn't load the model list from OpenRouter. Try again later." }); }
 }

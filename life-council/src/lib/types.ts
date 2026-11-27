@@ -11,7 +11,7 @@ export type ChatEvent =
   | { t: "delta"; text: string }
   | { t: "end"; msg: Msg }
   | { t: "error"; code: string; message: string };
-export interface BotDraft { name: string; tagline: string; persona: string; style: Style; avatar?: string }
+export interface BotDraft { name: string; tagline: string; persona: string; style: Style; avatar?: string; fit?: import("./fit").Fit }
 export interface CouncilDraft { name: string; purpose: string; bots: BotDraft[] }
 export type Stance = "YES" | "NO" | "DEPENDS";
 export interface Vote { round: "opening" | "final"; motion: string; items: { bot_id: string; bot_name: string; stance: Stance; confidence: number; changed?: boolean }[] }

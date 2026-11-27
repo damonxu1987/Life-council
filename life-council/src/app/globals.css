@@ -360,3 +360,4 @@ select.pill{appearance:none;padding-right:28px;background:url("data:image/svg+xm
 .jout{margin:6px 0 0;font-size:14.5px}
 .jbtns{display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:600px){.vrow{grid-template-columns:22px minmax(0,1fr) auto 36px auto}.vc{display:none}.jrow{flex-direction:column}.jbtns{justify-content:flex-start}}
+.fitwhy{font-size:12px;margin:2px 2px 0}
