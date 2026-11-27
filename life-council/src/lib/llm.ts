@@ -67,7 +67,15 @@ export function geminiLLM(): LLM {
 
   return {
     async stream({ system, prompt, tier, maxTokens, signal, onText, model: chosen }) {
-      if (chosen) return openRouterStream({ model: chosen, system, prompt, maxTokens, signal, onText });
+      if (chosen) {
+        let wrote = false;
+        try { return await openRouterStream({ model: chosen, system, prompt, maxTokens, signal, onText: (d) => { wrote = true; onText(d); } }); }
+        catch (e) {
+          // If the chosen model is unavailable (bad id, no credits, outage), answer with Gemini instead of failing the turn.
+          if (!(e instanceof OpenRouterError) || wrote || signal.aborted) throw e;
+          console.warn(`[openrouter] ${chosen} failed (${e.status}: ${e.message.slice(0, 160)}); answering with Gemini instead`);
+        }
+      }
       const { model, level } = route(tier);
       const cfg: GenerateContentConfig = { abortSignal: signal, systemInstruction: system, maxOutputTokens: maxTokens, thinkingConfig: { thinkingLevel: level } };
       let text = ""; let refused = false;

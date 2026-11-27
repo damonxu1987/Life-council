@@ -67,7 +67,8 @@ export function pickModels(models: PriceInfo[], maxPrice = 6): Partial<Record<Fi
   const picks: Partial<Record<Fit, string>> = {};
   for (const f of FIT_KEYS) {
     if (!FITS[f].vendor) continue;
-    const mine = models.filter((m) => m.id.startsWith(FITS[f].vendor) && m.completionPerM >= 0.01);
+    // Plain ids only: ":batch", ":free", ":thinking", ":online" and other variants are special-purpose.
+    const mine = models.filter((m) => m.id.startsWith(FITS[f].vendor) && !m.id.includes(":") && m.completionPerM >= 0.01);
     const sane = mine.filter((m) => !TOO_BIG.test(m.id.split("/")[1] || ""));
     const pool = sane.length ? sane : mine;
     const under = pool.filter((m) => m.completionPerM <= maxPrice).sort((a, b) => (b.created || 0) - (a.created || 0) || a.completionPerM - b.completionPerM);

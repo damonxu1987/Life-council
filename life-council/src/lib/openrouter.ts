@@ -20,7 +20,8 @@ export const VENDORS: Record<string, string> = {
   "deepseek/": "DeepSeek", "meta-llama/": "Meta Llama", "mistralai/": "Mistral", "qwen/": "Qwen",
 };
 const vendorOf = (id: string) => Object.entries(VENDORS).find(([p]) => id.startsWith(p))?.[1];
-const SKIP = /(embed|image|audio|tts|whisper|dall-e|moderation|guard|vision-preview|search)/i;
+// ":batch" variants only work with the batch API, not live chat, so they are never offered.
+const SKIP = /(embed|image|audio|tts|whisper|dall-e|moderation|guard|vision-preview|search|:batch)/i;
 
 type RawModel = { id: string; name?: string; created?: number; pricing?: { prompt?: string; completion?: string } };
 

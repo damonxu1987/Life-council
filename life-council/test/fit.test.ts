@@ -53,3 +53,15 @@ describe("pickModels", () => {
     expect(pickModels(ms.slice(0, 2)).claude).toBe("anthropic/claude-sonnet-9");
   });
 });
+
+describe("pickModels variants", () => {
+  it("never picks :batch or other variant ids", () => {
+    const ms = [
+      { id: "anthropic/claude-sonnet-9:batch", completionPerM: 3, created: 9 },
+      { id: "anthropic/claude-haiku-9", completionPerM: 5, created: 7 },
+      { id: "x-ai/grok-9:batch", completionPerM: 5, created: 9 },
+      { id: "x-ai/grok-9-fast", completionPerM: 0.5, created: 5 },
+    ];
+    expect(pickModels(ms)).toEqual({ claude: "anthropic/claude-haiku-9", grok: "x-ai/grok-9-fast" });
+  });
+});
