@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Bot, ChatEvent, Council, Msg, Style, Tier } from "@/lib/types";
 import Wizard from "./Wizard";
+import { BIG_COUNCIL, defaultMode } from "@/lib/council";
 
 const COLORS = ["#2f7fd8", "#e88a10", "#6b5bd6", "#d93b72", "#8a6a3b", "#3d4a52", "#2a9d8f", "#c2410c", "#4d7c0f", "#0891b2"];
 const TEMPLATES: Omit<Bot, "id" | "tier">[] = [
@@ -317,7 +318,7 @@ function CouncilEditor({ sb, council, preselect, bots, onClose, onNewBot, onSeed
   async function save() {
     if (!name.trim()) return setErr("Give the council a name."); if (!picked.length) return setErr("Pick at least one bot.");
     setSaving(true);
-    const row = { name: name.trim(), purpose: purpose.trim(), member_ids: picked, direct: !!(council?.direct && picked.length === 1) };
+    const row = { name: name.trim(), purpose: purpose.trim(), member_ids: picked, direct: !!(council?.direct && picked.length === 1), ...(council ? {} : { mode: defaultMode(picked.length) }) };
     const q = council ? sb.from("councils").update(row).eq("id", council.id).select().single() : sb.from("councils").insert(row).select().single();
     const { data, error } = await q; setSaving(false);
     if (error || !data) return setErr("Couldn't save: " + (error?.message || "unknown error"));
@@ -335,6 +336,7 @@ function CouncilEditor({ sb, council, preselect, bots, onClose, onNewBot, onSeed
           <button type="button" className="btn" onClick={() => onNewBot(picked)}>+ Create a new bot</button>
         </div>
       </div>
+      {picked.length > BIG_COUNCIL && <p className="bignote">Big council ({picked.length} bots). If everyone replies, each message uses {picked.length} replies and takes longer. <b>Best fit replies</b> is recommended{council ? " (choose it under the message box)" : ", and new big councils start on it"}. 3–5 bots usually works best.</p>}
       {err && <p className="errtxt">{err}</p>}
       <div className="row">
         {council && <Confirm label="Delete council" onConfirm={async () => { await sb.from("councils").delete().eq("id", council.id); onDeleted(council.id); }} />}

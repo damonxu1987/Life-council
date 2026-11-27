@@ -114,7 +114,12 @@ export const councilDraftPrompt = (description: string) =>
 Design the council for what they describe below.
 
 Rules:
-- 3 to 6 bots, each with a clearly different perspective that is genuinely useful for THIS topic (for example practical, emotional, risk, long-term, domain expertise, the voice of someone affected). Include one constructive skeptic.
+- Choose the number of bots to fit the topic, between 3 and 5:
+  3 for a focused or personal question (one main tension, few people involved),
+  4 for a typical decision with a few trade-offs,
+  5 for a complex situation with several people, interests or areas of expertise involved.
+  Fewer, sharper bots beat more overlapping ones: never add a bot whose view another bot already covers.
+- Each bot has a clearly different perspective that is genuinely useful for THIS topic (for example practical, emotional, risk, long-term, domain expertise, the voice of someone affected). Include one constructive skeptic.
 - Bots are fictional archetypes. Never impersonate a real, named, living person; if one is asked for, create an archetype "inspired by" their known public ideas instead and name it accordingly.
 - No bot may claim to be a licensed doctor, lawyer, therapist or financial adviser. A bot may have relevant knowledge but must recommend a professional for serious matters.
 - name: 1-3 words, at most 30 characters. tagline: at most 60 characters.
@@ -142,6 +147,10 @@ export function cleanDraft(d: CouncilDraft): CouncilDraft {
   const bots: BotDraft[] = (d.bots || []).map((b) => ({
     name: clip(b.name, 30) || "Advisor", tagline: clip(b.tagline, 60), persona: clip(b.persona, 2000) || "You are a thoughtful advisor.",
     style: STYLES.includes(b.style) ? b.style : "balanced",
-  })).slice(0, 6);
+  })).slice(0, 5);
   return { name: clip(d.name, 40) || "My council", purpose: clip(d.purpose, 200), bots };
 }
+
+// Councils bigger than this default to "best fit" replies, since everyone replying gets slow and costly.
+export const BIG_COUNCIL = 5;
+export const defaultMode = (size: number) => (size > BIG_COUNCIL ? "auto" : "all");

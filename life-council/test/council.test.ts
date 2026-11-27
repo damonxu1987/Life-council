@@ -100,12 +100,19 @@ import { cleanDraft, councilDraftPrompt } from "@/lib/council";
 describe("council drafts", () => {
   it("cleanDraft trims to database limits and caps the bot count", () => {
     const d = cleanDraft({ name: "x".repeat(99), purpose: "p".repeat(500), bots: Array.from({ length: 9 }, (_, i) => ({ name: i ? "n".repeat(50) : "", tagline: "t".repeat(99), persona: "", style: "huge" as any })) });
-    expect(d.name.length).toBe(40); expect(d.purpose.length).toBe(200); expect(d.bots.length).toBe(6);
+    expect(d.name.length).toBe(40); expect(d.purpose.length).toBe(200); expect(d.bots.length).toBe(5);
     expect(d.bots[0].name).toBe("Advisor"); expect(d.bots[1].name.length).toBe(30); expect(d.bots[1].tagline.length).toBe(60);
     expect(d.bots[0].style).toBe("balanced"); expect(d.bots[0].persona.length).toBeGreaterThan(0);
   });
   it("draft prompt carries the description and the safety rules", () => {
     const p = councilDraftPrompt("Should I move to Singapore?");
-    expect(p).toContain("Should I move to Singapore?"); expect(p).toMatch(/real, named, living person/); expect(p).toMatch(/licensed/);
+    expect(p).toContain("Should I move to Singapore?"); expect(p).toMatch(/between 3 and 5/); expect(p).toMatch(/real, named, living person/); expect(p).toMatch(/licensed/);
+  });
+});
+
+import { defaultMode } from "@/lib/council";
+describe("council size", () => {
+  it("councils over 5 bots default to best-fit replies", () => {
+    expect(defaultMode(3)).toBe("all"); expect(defaultMode(5)).toBe("all"); expect(defaultMode(6)).toBe("auto");
   });
 });

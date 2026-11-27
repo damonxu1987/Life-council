@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { supabaseBrowser } from "@/lib/supabase/client";
 import type { Bot, BotDraft, Council, CouncilDraft, Style, Tier } from "@/lib/types";
+import { BIG_COUNCIL, defaultMode } from "@/lib/council";
 
 export const COLORS = ["#2f7fd8", "#e88a10", "#6b5bd6", "#d93b72", "#8a6a3b", "#3d4a52", "#2a9d8f", "#c2410c", "#4d7c0f", "#0891b2"];
 const EXAMPLES = [
@@ -59,7 +60,7 @@ export default function Wizard({ sb, bots, onCreated, onManual, onStarter }: {
       if (error || !data) { setSaving(false); setErr("Couldn't save the bots: " + (error?.message || "unknown error")); return; }
       newBots = data as Bot[];
     }
-    const { data: c, error: ce } = await sb.from("councils").insert({ name: name.trim().slice(0, 40), purpose: purpose.trim().slice(0, 200), member_ids: [...newBots.map((b) => b.id), ...extra] }).select().single();
+    const { data: c, error: ce } = await sb.from("councils").insert({ name: name.trim().slice(0, 40), purpose: purpose.trim().slice(0, 200), member_ids: [...newBots.map((b) => b.id), ...extra], mode: defaultMode(newBots.length + extra.length) }).select().single();
     setSaving(false);
     if (ce || !c) { setErr("Couldn't save the council: " + (ce?.message || "unknown error")); return; }
     onCreated(c as Council, newBots);
@@ -69,7 +70,7 @@ export default function Wizard({ sb, bots, onCreated, onManual, onStarter }: {
     <div className="wiz">
       <div className="hello" style={{ paddingTop: "8vh" }}>
         <h1>What do you want to talk through?</h1>
-        <p>Describe the decision or situation. You&apos;ll get a council of advisors made for it, and you can change any of them before you start.</p>
+        <p>Describe the decision or situation. You&apos;ll get 3–5 advisors made for it, and you can change any of them before you start.</p>
       </div>
       <div className="box wizbox">
         <textarea ref={box} rows={3} maxLength={2000} value={desc} disabled={stage === "loading"} aria-label="Describe your topic"
@@ -122,6 +123,7 @@ export default function Wizard({ sb, bots, onCreated, onManual, onStarter }: {
             onClick={() => setExtra((x) => (x.includes(b.id) ? x.filter((y) => y !== b.id) : [...x, b.id]))}><span className="dot" style={{ background: b.color }} />{b.name}</button>)}
         </div>
       )}
+      {drafts.length + extra.length > BIG_COUNCIL && <p className="bignote">Big council ({drafts.length + extra.length} bots). If everyone replies, each message uses {drafts.length + extra.length} replies and takes longer, so this council will start on <b>Best fit replies</b>: the 1–2 most relevant bots answer, and you can still call anyone with @Name. 3–5 bots usually works best.</p>}
       {err && <p className="errtxt">{err}</p>}
       <div className="rev-foot">
         <button type="button" className="btn" onClick={() => setStage("describe")}>Back</button>

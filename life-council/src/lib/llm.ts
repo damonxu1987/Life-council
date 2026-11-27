@@ -32,7 +32,7 @@ const SummarySchema = z.object({
 
 const DraftSchema = z.object({
   name: z.string(), purpose: z.string(),
-  bots: z.array(z.object({ name: z.string(), tagline: z.string(), persona: z.string(), style: z.enum(["brief", "balanced", "detailed"]) })).min(1).max(8),
+  bots: z.array(z.object({ name: z.string(), tagline: z.string(), persona: z.string(), style: z.enum(["brief", "balanced", "detailed"]) })).min(1).max(6),
 });
 const PersonaSchema = z.object({ tagline: z.string(), persona: z.string() });
 
