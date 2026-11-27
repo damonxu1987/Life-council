@@ -1,6 +1,6 @@
 // Who speaks, what each bot is told, and the order of turns. No I/O here except through the LLM and callbacks.
 import type { LLM } from "./llm";
-import type { Bot, ChatEvent, Council, Msg } from "./types";
+import type { Bot, BotDraft, ChatEvent, Council, CouncilDraft, Msg, Style } from "./types";
 
 const LEN = { brief: "Keep it to 1-3 sentences.", balanced: "Keep it under 90 words.", detailed: "You may go up to 180 words." } as const;
 const MAXTOK = { brief: 1500, balanced: 3000, detailed: 5000 } as const;
@@ -105,4 +105,43 @@ export async function runTurn(i: TurnInput): Promise<void> {
     : i.council.direct || mode === "all" ? members
     : picked.length ? picked.slice(0, 2) : [members[0]];
   for (const b of who) await botTurn(b, `Now write ${b.name}'s reply to the human's latest message${who.length > 1 ? ", taking into account what the others already said" : ""}.`, i, members);
+}
+
+// ---------- AI helpers for building councils and bots ----------
+
+export const councilDraftPrompt = (description: string) =>
+  `Someone wants to set up a "council" of AI advisor bots to help them think through a topic in their life.
+Design the council for what they describe below.
+
+Rules:
+- 3 to 6 bots, each with a clearly different perspective that is genuinely useful for THIS topic (for example practical, emotional, risk, long-term, domain expertise, the voice of someone affected). Include one constructive skeptic.
+- Bots are fictional archetypes. Never impersonate a real, named, living person; if one is asked for, create an archetype "inspired by" their known public ideas instead and name it accordingly.
+- No bot may claim to be a licensed doctor, lawyer, therapist or financial adviser. A bot may have relevant knowledge but must recommend a professional for serious matters.
+- name: 1-3 words, at most 30 characters. tagline: at most 60 characters.
+- persona: 2-4 sentences written to the bot in the second person ("You are..."), covering how it thinks, what it cares about, how it talks, and what it pushes back on.
+- style: "brief", "balanced" or "detailed".
+- Council name: at most 40 characters. purpose: one sentence, at most 200 characters, describing what the person wants help with.
+- Write in the same language the person used.
+
+WHAT THEY WANT TO TALK THROUGH:
+${description}`;
+
+export const personaPrompt = (name: string, notes: string) =>
+  `Write a personality for an AI advisor bot named "${name}" in a life-advice group chat, based on the owner's rough notes below.
+Return a tagline (at most 60 characters) and a persona of 2-4 sentences in the second person ("You are..."), covering how it thinks, what it cares about, how it talks, and what it pushes back on.
+It must not claim to be a licensed professional or impersonate a real, named, living person. Keep the owner's language.
+
+OWNER'S NOTES:
+${notes || "(none: invent a distinct, useful advisor that fits the name)"}`;
+
+const STYLES: Style[] = ["brief", "balanced", "detailed"];
+const clip = (s: unknown, n: number) => String(s ?? "").trim().slice(0, n);
+
+// Trims and validates whatever the model returned so it always fits the database limits.
+export function cleanDraft(d: CouncilDraft): CouncilDraft {
+  const bots: BotDraft[] = (d.bots || []).map((b) => ({
+    name: clip(b.name, 30) || "Advisor", tagline: clip(b.tagline, 60), persona: clip(b.persona, 2000) || "You are a thoughtful advisor.",
+    style: STYLES.includes(b.style) ? b.style : "balanced",
+  })).slice(0, 6);
+  return { name: clip(d.name, 40) || "My council", purpose: clip(d.purpose, 200), bots };
 }

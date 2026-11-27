@@ -11,3 +11,5 @@ export type ChatEvent =
   | { t: "delta"; text: string }
   | { t: "end"; msg: Msg }
   | { t: "error"; code: string; message: string };
+export interface BotDraft { name: string; tagline: string; persona: string; style: Style }
+export interface CouncilDraft { name: string; purpose: string; bots: BotDraft[] }

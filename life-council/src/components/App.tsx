@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Bot, ChatEvent, Council, Msg, Style, Tier } from "@/lib/types";
+import Wizard from "./Wizard";
 
 const COLORS = ["#2f7fd8", "#e88a10", "#6b5bd6", "#d93b72", "#8a6a3b", "#3d4a52", "#2a9d8f", "#c2410c", "#4d7c0f", "#0891b2"];
 const TEMPLATES: Omit<Bot, "id" | "tier">[] = [
@@ -16,7 +17,7 @@ const TEMPLATES: Omit<Bot, "id" | "tier">[] = [
 const STARTERS = ["Should I move to a new city for a job?", "How do I tell a friend I'm hurt without ruining things?", "I want to change careers at 35. Where do I start?"];
 
 type Item = Msg | { role: "error"; head: string; content: string; key: number } | { role: "info"; content: string; key: number };
-type Sheet = null | { kind: "bot"; bot?: Bot; then?: (id: string) => void } | { kind: "council"; council?: Council; preselect?: string[] };
+type Sheet = null | { kind: "bot"; bot?: Bot; draft?: Partial<Bot>; then?: (id: string) => void } | { kind: "council"; council?: Council; preselect?: string[] };
 
 const Icon = ({ d }: { d: string }) => <svg className="i" viewBox="0 0 24 24" aria-hidden><path d={d} /></svg>;
 const IC = { plus: "M12 5v14M5 12h14", up: "M12 19V5M6 11l6-6 6 6", menu: "M4 7h16M4 12h16M4 17h16", edit: "M4 20h4L19 9l-4-4L4 16z", chat: "M5 18l-1 3 4-2h9a3 3 0 003-3V7a3 3 0 00-3-3H7a3 3 0 00-3 3v8a3 3 0 001 2.2", sum: "M5 6h14M5 12h10M5 18h6" };
@@ -36,6 +37,7 @@ export default function App({ email, limit }: { email: string; limit: number }) 
   const [drawer, setDrawer] = useState(false);
   const [used, setUsed] = useState<number | null>(null);
   const [note, setNote] = useState("");
+  const [wiz, setWiz] = useState(false);
   const ctl = useRef<AbortController | null>(null);
   const conv = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -116,7 +118,7 @@ export default function App({ email, limit }: { email: string; limit: number }) 
     setCouncils((cs) => cs.map((c) => c.id === council.id ? { ...c, mode } : c));
     await sb.from("councils").update({ mode }).eq("id", council.id);
   }
-  function open(id: string) { setActive(id); setDrawer(false); setTimeout(() => window.innerWidth > 800 && box.current?.focus(), 50); }
+  function open(id: string) { setActive(id); setWiz(false); setDrawer(false); setTimeout(() => window.innerWidth > 800 && box.current?.focus(), 50); }
 
   async function seedBots(): Promise<Bot[]> {
     const { data, error } = await sb.from("bots").insert(TEMPLATES.map((t) => ({ ...t, tier: "default" }))).select();
@@ -130,11 +132,13 @@ export default function App({ email, limit }: { email: string; limit: number }) 
   }
 
   const fresh = loaded && !councils.length;
+  const showWizard = !council && loaded && (wiz || fresh);
+  const newCouncil = () => { if (busy) return; setActive(null); setWiz(true); setDrawer(false); };
   return (
     <div className={"app" + (drawer ? " open" : "")}>
       <aside className="side" aria-label="Councils and bots">
         <div className="brand">Life Council</div>
-        <button className="newc" type="button" onClick={() => { setDrawer(false); setSheet({ kind: "council" }); }}><Icon d={IC.plus} />New council</button>
+        <button className="newc" type="button" onClick={newCouncil}><Icon d={IC.plus} />New council</button>
         <div className="scroll">
           <div className="sec">Councils</div>
           {councils.length ? councils.map((c) => { const ms = c.member_ids.map((id) => botMap[id]).filter(Boolean); return (
@@ -154,17 +158,19 @@ export default function App({ email, limit }: { email: string; limit: number }) 
       <main className="main">
         <div className="top">
           <button className="ib menu" type="button" aria-label="Open sidebar" onClick={() => setDrawer(true)}><Icon d={IC.menu} /></button>
-          <span className="stk">{members.slice(0, 5).map((b) => <Av key={b.id} b={b} sm />)}</span><span className="ttl">{council?.name}</span><span style={{ flex: 1 }} />
+          <span className="stk">{members.slice(0, 6).map((b) => <button key={b.id} type="button" className="avbtn" title={`Edit ${b.name}`} onClick={() => setSheet({ kind: "bot", bot: b })}><Av b={b} sm /></button>)}</span><span className="ttl">{council?.name ?? (showWizard ? "New council" : "")}</span><span style={{ flex: 1 }} />
           {council && <button className="ib" type="button" onClick={() => council.direct && members[0] ? setSheet({ kind: "bot", bot: members[0] }) : setSheet({ kind: "council", council })}><Icon d={IC.edit} />Edit</button>}
         </div>
         <div className="conv" ref={conv}><div className="col">
-          {!council ? (
+          {showWizard ? (
+            <Wizard sb={sb} bots={bots} onManual={() => setSheet({ kind: "council" })} onStarter={!bots.length ? seed : undefined}
+              onCreated={(c, nb) => { setBots((x) => [...x, ...nb]); setCouncils((x) => [c, ...x]); open(c.id); }} />
+          ) : !council ? (
             <div className="hello">
-              <h1>{fresh ? "Build your own council" : "Pick a council, or form a new one"}</h1>
-              <p>{fresh ? "Create advisor bots with their own personalities, seat them together, and talk things through. They answer you and react to each other." : "Each council is its own group chat with the bots you choose."}</p>
+              <h1>{loaded ? "Pick a council, or start a new one" : "Loading…"}</h1>
+              <p>Each council is its own group chat with the bots you choose.</p>
               <div className="chips">
-                {!bots.length && loaded && <button type="button" className="btn pri" onClick={seed}>Start with the Life Council (7 bots)</button>}
-                <button type="button" className={"btn" + (bots.length ? " pri" : "")} onClick={() => setSheet({ kind: "council" })}>New council</button>
+                <button type="button" className="btn pri" onClick={newCouncil}>New council</button>
                 <button type="button" className="btn" onClick={() => setSheet({ kind: "bot" })}>Create a bot</button>
               </div>
             </div>
@@ -201,7 +207,8 @@ export default function App({ email, limit }: { email: string; limit: number }) 
           </div>
         )}
       </main>
-      {sheet?.kind === "bot" && <BotEditor key={sheet.bot?.id || "new"} sb={sb} bot={sheet.bot} count={bots.length} onClose={() => setSheet(null)}
+      {sheet?.kind === "bot" && <BotEditor key={sheet.bot?.id || "new" + (sheet.draft?.name || "")} sb={sb} bot={sheet.bot} draft={sheet.draft} count={bots.length} onClose={() => setSheet(null)}
+        onDuplicate={(d) => setSheet({ kind: "bot", draft: d })}
         onSaved={(b, isNew) => { setBots((x) => isNew ? [...x, b] : x.map((y) => y.id === b.id ? b : y)); if (sheet.then) sheet.then(b.id); else setSheet(null); }}
         onDeleted={async (b) => {
           setBots((x) => x.filter((y) => y.id !== b.id));
@@ -256,9 +263,21 @@ function Confirm({ label, onConfirm }: { label: string; onConfirm: () => void })
   return <button type="button" className="btn danger left" onClick={() => armed ? onConfirm() : setArmed(true)}>{armed ? "Press again to confirm" : label}</button>;
 }
 
-function BotEditor({ sb, bot, count, onClose, onSaved, onDeleted, onChat }: { sb: SB; bot?: Bot; count: number; onClose: () => void; onSaved: (b: Bot, isNew: boolean) => void; onDeleted: (b: Bot) => void; onChat: (b: Bot) => void }) {
-  const [f, setF] = useState({ name: bot?.name || "", tagline: bot?.tagline || "", persona: bot?.persona || "", color: bot?.color || COLORS[count % COLORS.length], style: (bot?.style || "balanced") as Style, tier: (bot?.tier || "default") as Tier });
-  const [err, setErr] = useState(""); const [saving, setSaving] = useState(false);
+function BotEditor({ sb, bot, draft, count, onClose, onSaved, onDeleted, onChat, onDuplicate }: { sb: SB; bot?: Bot; draft?: Partial<Bot>; count: number; onClose: () => void; onSaved: (b: Bot, isNew: boolean) => void; onDeleted: (b: Bot) => void; onChat: (b: Bot) => void; onDuplicate: (d: Partial<Bot>) => void }) {
+  const src = bot || draft;
+  const [f, setF] = useState({ name: src?.name || "", tagline: src?.tagline || "", persona: src?.persona || "", color: src?.color || COLORS[count % COLORS.length], style: (src?.style || "balanced") as Style, tier: (src?.tier || "default") as Tier });
+  const [err, setErr] = useState(""); const [saving, setSaving] = useState(false); const [writing, setWriting] = useState(false);
+  async function writeWithAI() {
+    if (!f.name.trim()) return setErr("Give the bot a name first, then add a few notes about them (optional).");
+    setWriting(true); setErr("");
+    try {
+      const res = await fetch("/api/assist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "persona", name: f.name, notes: [f.tagline, f.persona].filter(Boolean).join("\n") }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) setErr(j.message || "Couldn't write it. Try again.");
+      else setF((x) => ({ ...x, tagline: j.tagline || x.tagline, persona: j.persona || x.persona }));
+    } catch { setErr("Connection lost. Try again."); }
+    setWriting(false);
+  }
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   async function save() {
     if (!f.name.trim()) return setErr("Give the bot a name."); if (!f.persona.trim()) return setErr("Describe the bot's personality.");
@@ -271,11 +290,11 @@ function BotEditor({ sb, bot, count, onClose, onSaved, onDeleted, onChat }: { sb
   }
   return (
     <Overlay onClose={onClose}>
-      <h2>{bot ? `Edit ${bot.name}` : "Create a bot"}</h2>
-      {!bot && <div className="f"><label htmlFor="tp">Start from a template</label><select id="tp" defaultValue="" onChange={(e) => { const t = TEMPLATES[+e.target.value]; if (t) setF({ ...f, name: t.name, tagline: t.tagline, persona: t.persona, style: t.style, color: t.color }); }}><option value="">Blank bot</option>{TEMPLATES.map((t, i) => <option key={i} value={i}>{t.name}: {t.tagline}</option>)}</select></div>}
+      <h2>{bot ? `Edit ${bot.name}` : draft ? "Duplicate bot" : "Create a bot"}</h2>
+      {!bot && !draft && <div className="f"><label htmlFor="tp">Start from a template</label><select id="tp" defaultValue="" onChange={(e) => { const t = TEMPLATES[+e.target.value]; if (t) setF({ ...f, name: t.name, tagline: t.tagline, persona: t.persona, style: t.style, color: t.color }); }}><option value="">Blank bot</option>{TEMPLATES.map((t, i) => <option key={i} value={i}>{t.name}: {t.tagline}</option>)}</select></div>}
       <div className="f"><label htmlFor="bn">Name</label><input type="text" id="bn" maxLength={30} value={f.name} onChange={set("name")} placeholder="e.g. Grandma Rosa" autoFocus /></div>
       <div className="f"><label htmlFor="bt">Tagline</label><input type="text" id="bt" maxLength={60} value={f.tagline} onChange={set("tagline")} placeholder="One line about who they are" /></div>
-      <div className="f"><label htmlFor="bp">Personality and instructions</label><textarea id="bp" maxLength={2000} value={f.persona} onChange={set("persona")} placeholder="Who is this bot? How do they think, talk and push back? What do they care about?" /><div className="hint">Describe them like a person. The bot follows this closely.</div></div>
+      <div className="f"><div className="lrow"><label htmlFor="bp">Personality and instructions</label><button type="button" className="pill" disabled={writing} onClick={writeWithAI}>{writing ? "Writing…" : "Write it with AI"}</button></div><textarea id="bp" maxLength={2000} value={f.persona} onChange={set("persona")} placeholder="Jot a few notes (e.g. 'my blunt aunt who ran a bakery, hates debt') and press Write it with AI, or write the full personality yourself." /><div className="hint">Describe them like a person. The bot follows this closely.</div></div>
       <div className="f"><span className="lab">Colour</span><div className="sw">{COLORS.map((c) => <button key={c} type="button" style={{ background: c }} aria-label={"Colour " + c} aria-pressed={c === f.color} onClick={() => setF({ ...f, color: c })} />)}</div></div>
       <div className="f two">
         <div><label htmlFor="bs">Reply length</label><select id="bs" value={f.style} onChange={set("style")}><option value="brief">Brief</option><option value="balanced">Balanced</option><option value="detailed">Detailed</option></select></div>
@@ -283,7 +302,7 @@ function BotEditor({ sb, bot, count, onClose, onSaved, onDeleted, onChat }: { sb
       </div>
       {err && <p className="errtxt">{err}</p>}
       <div className="row">
-        {bot && <><Confirm label="Delete" onConfirm={async () => { await sb.from("bots").delete().eq("id", bot.id); onDeleted(bot); }} /><button type="button" className="btn left" onClick={() => onChat(bot)}>Chat 1:1</button></>}
+        {bot && <><Confirm label="Delete" onConfirm={async () => { await sb.from("bots").delete().eq("id", bot.id); onDeleted(bot); }} /><button type="button" className="btn left" onClick={() => onChat(bot)}>Chat 1:1</button><button type="button" className="btn left" onClick={() => onDuplicate({ ...f, name: (f.name + " copy").slice(0, 30) })}>Duplicate</button></>}
         <button type="button" className="btn" onClick={onClose}>Cancel</button>
         <button type="button" className="btn pri" disabled={saving} onClick={save}>{bot ? "Save" : "Create bot"}</button>
       </div>

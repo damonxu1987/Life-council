@@ -16,6 +16,8 @@ function fakeLLM(o: { crisis?: boolean; speakers?: string[]; refuse?: string; fa
       const t = `${name} says hi`; a.onText(t); return { text: t, refused: false }; },
     async pick() { return { crisis: !!o.crisis, speakers: o.speakers || [] }; },
     async summarize() { return { summary: "S", agreements: [], disagreements: [], options: [], nextSteps: [], disclaimer: "" }; },
+    async draftCouncil() { return { name: "N", purpose: "P", bots: [] }; },
+    async writePersona() { return { tagline: "T", persona: "P" }; },
   };
   return { llm, calls };
 }
@@ -91,5 +93,19 @@ describe("more and summarize", () => {
   });
   it("one-on-one prompt has no group-chat wording", () => {
     expect(botSystem(B[0], council({ direct: true, member_ids: ["a"] }), [B[0]])).toContain("a one-on-one chat");
+  });
+});
+
+import { cleanDraft, councilDraftPrompt } from "@/lib/council";
+describe("council drafts", () => {
+  it("cleanDraft trims to database limits and caps the bot count", () => {
+    const d = cleanDraft({ name: "x".repeat(99), purpose: "p".repeat(500), bots: Array.from({ length: 9 }, (_, i) => ({ name: i ? "n".repeat(50) : "", tagline: "t".repeat(99), persona: "", style: "huge" as any })) });
+    expect(d.name.length).toBe(40); expect(d.purpose.length).toBe(200); expect(d.bots.length).toBe(6);
+    expect(d.bots[0].name).toBe("Advisor"); expect(d.bots[1].name.length).toBe(30); expect(d.bots[1].tagline.length).toBe(60);
+    expect(d.bots[0].style).toBe("balanced"); expect(d.bots[0].persona.length).toBeGreaterThan(0);
+  });
+  it("draft prompt carries the description and the safety rules", () => {
+    const p = councilDraftPrompt("Should I move to Singapore?");
+    expect(p).toContain("Should I move to Singapore?"); expect(p).toMatch(/real, named, living person/); expect(p).toMatch(/licensed/);
   });
 });

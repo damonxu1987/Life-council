@@ -1,13 +1,15 @@
 // The only module that talks to the AI provider (Google Gemini). The key stays on the server.
 import { ApiError, GoogleGenAI, ThinkingLevel, type GenerateContentConfig } from "@google/genai";
 import { z } from "zod/v4";
-import type { Summary, Tier } from "./types";
+import type { CouncilDraft, Summary, Tier } from "./types";
 
 export interface StreamArgs { system: string; prompt: string; tier: Tier; maxTokens: number; signal: AbortSignal; onText: (delta: string) => void }
 export interface LLM {
   stream(a: StreamArgs): Promise<{ text: string; refused: boolean }>;
   pick(prompt: string, signal: AbortSignal): Promise<{ crisis: boolean; speakers: string[] }>;
   summarize(prompt: string, signal: AbortSignal): Promise<Summary>;
+  draftCouncil(prompt: string, signal: AbortSignal): Promise<CouncilDraft>;
+  writePersona(prompt: string, signal: AbortSignal): Promise<{ tagline: string; persona: string }>;
 }
 
 // GEMINI_MODEL answers Balanced and Deep bots and writes summaries.
@@ -27,6 +29,12 @@ const SummarySchema = z.object({
   options: z.array(z.object({ title: z.string(), pros: z.array(z.string()), cons: z.array(z.string()), bestIf: z.string() })),
   nextSteps: z.array(z.string()), disclaimer: z.string(),
 });
+
+const DraftSchema = z.object({
+  name: z.string(), purpose: z.string(),
+  bots: z.array(z.object({ name: z.string(), tagline: z.string(), persona: z.string(), style: z.enum(["brief", "balanced", "detailed"]) })).min(1).max(8),
+});
+const PersonaSchema = z.object({ tagline: z.string(), persona: z.string() });
 
 // Some models don't accept every thinking level. If the request is rejected for that, retry once without it.
 async function withThinkingFallback<T>(cfg: GenerateContentConfig, run: (c: GenerateContentConfig) => Promise<T>): Promise<T> {
@@ -72,6 +80,16 @@ export function geminiLLM(): LLM {
       const s = await json(MAIN(), ThinkingLevel.HIGH, prompt, SummarySchema, 16000, signal);
       if (!s) throw Object.assign(new Error("No summary"), { code: "refused" });
       return s;
+    },
+    async draftCouncil(prompt, signal) {
+      const d = await json(MAIN(), ThinkingLevel.MEDIUM, prompt, DraftSchema, 8000, signal);
+      if (!d) throw Object.assign(new Error("No draft"), { code: "refused" });
+      return d;
+    },
+    async writePersona(prompt, signal) {
+      const p = await json(MAIN(), ThinkingLevel.LOW, prompt, PersonaSchema, 2000, signal);
+      if (!p) throw Object.assign(new Error("No persona"), { code: "refused" });
+      return p;
     },
   };
 }

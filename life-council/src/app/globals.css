@@ -123,3 +123,46 @@ select.pill{appearance:none;padding-right:28px;background:url("data:image/svg+xm
 .left2{color:var(--mut);font-size:12px;margin-top:2px}
 .gbtn{display:flex;align-items:center;justify-content:center;gap:10px;background:var(--card);font-weight:600}
 .gbtn:hover{border-color:var(--mut)}
+/* council wizard */
+.wiz{width:100%;display:flex;flex-direction:column;gap:12px;padding-bottom:24px}
+.wiz .hello{padding-bottom:4px}
+.wizbox{width:100%}
+.wizbox textarea{min-height:76px}
+.wizbox .brow{gap:10px}
+.alt{text-align:center;color:var(--mut);font-size:14px;margin:6px 0 0}
+.alt button{border:0;background:none;color:var(--ink);text-decoration:underline;font-size:14px;padding:4px;min-height:32px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
+.bcard{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:8px;align-content:start}
+.bcard input,.bcard textarea,.bcard select{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg);font-size:15px;color:var(--ink)}
+.bcard textarea{resize:vertical;line-height:1.45}
+.bcard .tl{font-size:14px;color:var(--mut)}
+.bc-top{display:flex;align-items:center;gap:8px}
+.bc-top input{font-weight:600}
+.bc-top .av{border:0;width:36px;height:36px;font-size:15px;cursor:pointer}
+.bc-top .x{border:0;background:none;color:var(--mut);font-size:13px;min-height:36px;padding:0 6px;white-space:nowrap}
+.bc-top .x:hover{color:var(--err)}
+.bc-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.addcard{border-style:dashed;border-top-width:1px;min-height:120px;place-items:center;color:var(--mut);font-weight:500;cursor:pointer;font-size:15px}
+.addcard:hover{color:var(--ink);border-color:var(--mut)}
+.skel{min-height:210px;background:linear-gradient(90deg,var(--card),color-mix(in srgb,var(--ink) 6%,var(--card)),var(--card));background-size:200% 100%;animation:sk 1.2s infinite}
+@keyframes sk{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.skel{animation:none}}
+.rev-head{display:grid;gap:6px;padding-top:12px}
+.cname{font:500 clamp(26px,3.4vw,34px)/1.15 "Source Serif 4",Georgia,serif;border:0;border-bottom:1px dashed var(--line);background:none;color:var(--ink);padding:4px 0}
+.cpurpose{border:0;border-bottom:1px dashed var(--line);background:none;color:var(--mut);font-size:16px;padding:4px 0}
+.cname:focus,.cpurpose:focus{outline:none;border-bottom-color:var(--acc)}
+.mine{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pill.on{background:color-mix(in srgb,var(--acc) 14%,transparent);border-color:var(--acc)}
+.pill .dot{width:10px;height:10px;border-radius:50%}
+.rev-foot{position:sticky;bottom:0;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:12px 0;background:linear-gradient(transparent,var(--bg) 30%)}
+.lrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.lrow label{margin:0}
+.avbtn{border:0;background:none;padding:0;cursor:pointer;display:inline-flex}
+.top .stk .avbtn .av{margin-right:-6px;border:2px solid var(--bg)}
+.wiz{padding-bottom:8px}
+.cards{margin-bottom:4px}
+@media(max-width:800px){
+ .rev-foot{flex-wrap:nowrap;gap:6px;padding:10px 0 6px}
+ .rev-foot .btn{min-height:42px;padding:0 12px;font-size:14px;white-space:nowrap}
+ .rev-foot .btn.pri{flex:1}
+}

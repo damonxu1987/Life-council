@@ -15,7 +15,10 @@ beforeAll(async () => {
         const parts = mode === "blocked" ? [{ candidates: [{ finishReason: "SAFETY" }] }] : ["Hello ", "from ", "Gemini."].map((t, i, a) => ({ candidates: [{ content: { role: "model", parts: [{ text: t }] }, ...(i === a.length - 1 ? { finishReason: "STOP" } : {}) }] }));
         let i = 0; const tick = () => { if (i < parts.length) { res.write("data: " + JSON.stringify(parts[i++]) + "\r\n\r\n"); setTimeout(tick, mode === "slow" ? 200 : 5); } else res.end(); }; tick();
       } else {
-        const json = body.generationConfig?.responseJsonSchema?.properties?.crisis ? { crisis: false, speakers: ["b"] }
+        const props = body.generationConfig?.responseJsonSchema?.properties || {};
+        const json = props.crisis ? { crisis: false, speakers: ["b"] }
+          : props.bots ? { name: "Move council", purpose: "Decide on Singapore", bots: [{ name: "Planner", tagline: "Numbers", persona: "You are practical.", style: "brief" }] }
+          : props.persona && props.tagline && !props.summary ? { tagline: "Kind and blunt", persona: "You are Grandma Rosa." }
           : { summary: "S", agreements: ["a"], disagreements: [], options: [], nextSteps: ["n"], disclaimer: "" };
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: mode === "garbage" ? "not json" : JSON.stringify(json) }] }, finishReason: "STOP" }] }));
@@ -58,6 +61,11 @@ describe("gemini llm", () => {
     expect(await l.pick("pick", sig())).toEqual({ crisis: false, speakers: ["b"] });
     expect(seen[0].body.generationConfig.responseMimeType).toBe("application/json");
     expect((await l.summarize("sum", sig())).summary).toBe("S");
+  });
+  it("drafts a council and writes a persona with JSON mode", async () => {
+    mode = "ok"; const l = await llm();
+    const d = await l.draftCouncil("p", sig()); expect(d.bots[0].name).toBe("Planner");
+    const p = await l.writePersona("p", sig()); expect(p.persona).toContain("Grandma");
   });
   it("bad JSON falls back safely", async () => {
     mode = "garbage"; const l = await llm();

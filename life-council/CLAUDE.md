@@ -32,7 +32,9 @@ Read `docs/ARCHITECTURE.md` and `docs/DEBATE_PROTOCOL.md` for background.
   If a model rejects a thinking level, the call retries once without it. The speaker check and summaries use JSON mode (`responseMimeType` + `responseJsonSchema` from zod), validated with zod. Safety-blocked replies count as refusals.
 - `src/lib/council.ts`: turn logic (who speaks, prompts, order) with no I/O. It is unit-tested in `test/council.test.ts` with a fake LLM.
 - `src/app/api/chat/route.ts`: checks auth, the invite list and the daily limit, loads data under RLS, and streams NDJSON events (`msg`, `start`, `delta`, `end`, `error`).
-- `src/components/App.tsx`: the whole client UI. It does CRUD through supabase-js; RLS keeps every row private to its owner.
+- `src/components/Wizard.tsx`: the "describe it, get a council" flow. `/api/assist` (action `council`) drafts 3-6 bots with Gemini JSON mode, the user edits every bot, then the client inserts the bots and the council.
+- `src/app/api/assist/route.ts`: AI helpers (`council` draft, `persona` writer). Each call counts toward the daily limit. Shared auth/invite/limit checks live in `src/lib/guard.ts`.
+- `src/components/App.tsx`: the main client UI (sidebar, chat, bot editor with Write it with AI and Duplicate, council editor). It does CRUD through supabase-js; RLS keeps every row private to its owner.
 - `supabase/schema.sql`: tables `bots`, `councils`, `messages` and `usage`. Usage rows are insert/select only, so the daily limit can't be reset by the user.
 - `src/middleware.ts`: refreshes the session and redirects signed-out users to `/login`.
 
