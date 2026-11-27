@@ -19,7 +19,7 @@ create table if not exists public.councils (
   name text not null check (char_length(name) between 1 and 40),
   purpose text not null default '' check (char_length(purpose) <= 200),
   member_ids uuid[] not null default '{}',
-  mode text not null default 'all',
+  mode text not null default 'auto',
   direct boolean not null default false,
   created_at timestamptz not null default now(),
   last_message_at timestamptz not null default now()

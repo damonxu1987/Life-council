@@ -22,7 +22,7 @@ type Item = Msg | { role: "error"; head: string; content: string; key: number } 
 type Sheet = null | { kind: "bot"; bot?: Bot; draft?: Partial<Bot>; then?: (id: string) => void } | { kind: "council"; council?: Council; preselect?: string[] };
 
 const Icon = ({ d }: { d: string }) => <svg className="i" viewBox="0 0 24 24" aria-hidden><path d={d} /></svg>;
-const IC = { plus: "M12 5v14M5 12h14", up: "M12 19V5M6 11l6-6 6 6", menu: "M4 7h16M4 12h16M4 17h16", edit: "M4 20h4L19 9l-4-4L4 16z", chat: "M5 18l-1 3 4-2h9a3 3 0 003-3V7a3 3 0 00-3-3H7a3 3 0 00-3 3v8a3 3 0 001 2.2", sum: "M5 6h14M5 12h10M5 18h6" };
+const IC = { plus: "M12 5v14M5 12h14", up: "M12 19V5M6 11l6-6 6 6", menu: "M4 7h16M4 12h16M4 17h16", edit: "M4 20h4L19 9l-4-4L4 16z", chat: "M5 18l-1 3 4-2h9a3 3 0 003-3V7a3 3 0 00-3-3H7a3 3 0 00-3 3v8a3 3 0 001 2.2", sum: "M5 6h14M5 12h10M5 18h6", compose: "M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z", dots: "M12 5h.01M12 12h.01M12 19h.01", mic: "M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5 11a7 7 0 0014 0M12 18v3", copy: "M9 9h10v10H9zM5 15V5h10", check: "M5 12l5 5L20 7" };
 const Av = ({ b, sm }: { b: Pick<Bot, "name" | "color">; sm?: boolean }) => <span className={"av" + (sm ? " sm" : "")} style={{ background: b.color }}>{(b.name || "?")[0].toUpperCase()}</span>;
 
 export default function App({ email, limit }: { email: string; limit: number }) {
@@ -40,6 +40,9 @@ export default function App({ email, limit }: { email: string; limit: number }) 
   const [used, setUsed] = useState<number | null>(null);
   const [note, setNote] = useState("");
   const [wiz, setWiz] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [plus, setPlus] = useState(false);
+  const { speech, listening, toggle: toggleMic } = useSpeech(text, setText);
   // App shortcut "New council" opens /?new=1
   useEffect(() => { if (new URLSearchParams(window.location.search).get("new") === "1") { setWiz(true); window.history.replaceState(null, "", "/"); } }, []);
   const ctl = useRef<AbortController | null>(null);
@@ -162,9 +165,26 @@ export default function App({ email, limit }: { email: string; limit: number }) 
       <div className="scrim" onClick={() => setDrawer(false)} />
       <main className="main">
         <div className="top">
-          <button className="ib menu" type="button" aria-label="Open sidebar" onClick={() => setDrawer(true)}><Icon d={IC.menu} /></button>
-          <span className="stk">{members.slice(0, 6).map((b) => <button key={b.id} type="button" className="avbtn" title={`Edit ${b.name}`} onClick={() => setSheet({ kind: "bot", bot: b })}><Av b={b} sm /></button>)}</span><span className="ttl">{council?.name ?? (showWizard ? "New council" : "")}</span><span style={{ flex: 1 }} />
-          {council && <button className="ib" type="button" onClick={() => council.direct && members[0] ? setSheet({ kind: "bot", bot: members[0] }) : setSheet({ kind: "council", council })}><Icon d={IC.edit} />Edit</button>}
+          <button className="fab menu" type="button" aria-label="Open sidebar" onClick={() => setDrawer(true)}><Icon d={IC.menu} /></button>
+          {council ? (
+            <button type="button" className="tpill" title="Edit council" onClick={() => (council.direct && members[0] ? setSheet({ kind: "bot", bot: members[0] }) : setSheet({ kind: "council", council }))}>
+              <span className="stk">{members.slice(0, 4).map((b) => <Av key={b.id} b={b} sm />)}</span>
+              <span className="tt"><b>{council.name}</b><small>{council.direct ? (members[0]?.tagline || "One-on-one") : `${members.length} advisor${members.length === 1 ? "" : "s"} · ${modeLabel(council.mode, botMap)}`}</small></span>
+            </button>
+          ) : <span className="tpill plain"><span className="tt"><b>{showWizard ? "New council" : "Life Council"}</b></span></span>}
+          <span style={{ flex: 1 }} />
+          <div className="fab grp">
+            <button type="button" aria-label="New council" title="New council" onClick={newCouncil}><Icon d={IC.compose} /></button>
+            {council && <button type="button" aria-label="More options" title="More options" onClick={() => setMenu((m) => !m)}><Icon d={IC.dots} /></button>}
+          </div>
+          {menu && council && (
+            <Popover onClose={() => setMenu(false)} className="pop menu-pop">
+              {!council.direct && <ModePicker council={council} members={members} disabled={busy} onPick={(m) => { saveCouncilMode(m); setMenu(false); }} />}
+              <button type="button" disabled={busy} onClick={() => { setMenu(false); talk("more"); }}><Icon d={IC.chat} />Keep talking</button>
+              <button type="button" disabled={busy} onClick={() => { setMenu(false); talk("summarize"); }}><Icon d={IC.sum} />Summarize</button>
+              <button type="button" onClick={() => { setMenu(false); council.direct && members[0] ? setSheet({ kind: "bot", bot: members[0] }) : setSheet({ kind: "council", council }); }}><Icon d={IC.edit} />{council.direct ? "Edit bot" : "Edit council"}</button>
+            </Popover>
+          )}
         </div>
         <div className="conv" ref={conv}><div className="col">
           {showWizard ? (
@@ -181,34 +201,40 @@ export default function App({ email, limit }: { email: string; limit: number }) 
             </div>
           ) : !items.length && !live ? (
             <div className="hello">
-              <span className="stk">{members.map((b) => <Av key={b.id} b={b} />)}</span>
+              <span className="stk">{members.map((b) => <button key={b.id} type="button" className="avbtn" title={`Edit ${b.name}`} onClick={() => setSheet({ kind: "bot", bot: b })}><Av b={b} /></button>)}</span>
               <h1>{council.direct ? `Talk with ${members[0]?.name ?? "your bot"}` : "What's on your mind?"}</h1>
               <p>{council.purpose || (members.length ? (council.direct ? members[0].tagline : members.map((b) => b.name).join(", ") + " are listening.") : "This council has no bots yet. Use Edit to add some.")}</p>
               <div className="chips">{STARTERS.map((s) => <button key={s} type="button" className="pill" onClick={() => { setText(s); box.current?.focus(); }}>{s}</button>)}</div>
             </div>
           ) : null}
-          {council && items.map((m) => <MsgView key={"id" in m && m.id ? m.id : "key" in m ? "k" + m.key : Math.random()} m={m} botMap={botMap} />)}
+          {council && items.map((m) => <MsgView key={"id" in m && m.id ? m.id : "key" in m ? "k" + m.key : Math.random()} m={m} botMap={botMap} onBot={(b) => setSheet({ kind: "bot", bot: b })} />)}
           {live && <div className="bot"><div className="hd"><Av b={live} /><span className="nm">{live.name}</span></div><div className={"tx" + (live.text ? "" : " wait")}>{live.text || "Thinking"}</div></div>}
         </div></div>
         {council && (
           <div className="dock">
-            <div className="box">
-              <textarea ref={box} rows={1} maxLength={4000} value={text} placeholder={council.direct ? `Message ${members[0]?.name ?? ""}…` : "Message your council…"} aria-label="Message"
-                onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!busy) send(); } }} />
-              <div className="brow">
-                <select className="pill" aria-label="Who replies" value={council.direct ? "all" : council.mode} disabled={busy || council.direct} onChange={(e) => saveCouncilMode(e.target.value)}>
-                  {council.direct ? <option value="all">{members[0]?.name}</option> : <>
-                    <option value="all">Everyone replies</option><option value="auto">Best fit replies</option>
-                    {members.map((b) => <option key={b.id} value={b.id}>Only {b.name}</option>)}</>}
-                </select>
-                <button className="pill" type="button" disabled={busy} onClick={() => talk("more")} title="The bots respond to each other"><Icon d={IC.chat} />Keep talking</button>
-                <button className="pill" type="button" disabled={busy} onClick={() => talk("summarize")}><Icon d={IC.sum} />Summarize</button>
-                <button className="send" type="button" aria-label={busy ? "Stop" : "Send"} disabled={!busy && !text.trim()} onClick={send}>
-                  {busy ? <svg className="i" viewBox="0 0 24 24" aria-hidden><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" /></svg> : <Icon d={IC.up} />}
-                </button>
-              </div>
+            {plus && (
+              <Popover onClose={() => setPlus(false)} className="pop plus-pop">
+                {!council.direct && <ModePicker council={council} members={members} disabled={busy} onPick={(m) => { saveCouncilMode(m); setPlus(false); }} />}
+                <button type="button" disabled={busy} onClick={() => { setPlus(false); talk("more"); }}><Icon d={IC.chat} /><span>Keep talking<small>The bots react to each other</small></span></button>
+                <button type="button" disabled={busy} onClick={() => { setPlus(false); talk("summarize"); }}><Icon d={IC.sum} /><span>Summarize<small>Agreements, options and next steps</small></span></button>
+              </Popover>
+            )}
+            <div className="composer">
+              <button type="button" className="cbtn" aria-label="Actions" aria-expanded={plus} onClick={() => setPlus((p) => !p)}><Icon d={IC.plus} /></button>
+              <textarea ref={box} rows={1} maxLength={4000} value={text} placeholder={listening ? "Listening…" : council.direct ? `Message ${members[0]?.name ?? ""}` : "Message your council"} aria-label="Message"
+                onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.innerWidth > 800) { e.preventDefault(); if (!busy) send(); } }} />
+              {busy ? (
+                <button type="button" className="cbtn go" aria-label="Stop" onClick={send}><svg className="i" viewBox="0 0 24 24" aria-hidden><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" /></svg></button>
+              ) : text.trim() || !speech ? (
+                <button type="button" className="cbtn go" aria-label="Send" disabled={!text.trim()} onClick={send}><Icon d={IC.up} /></button>
+              ) : (
+                <button type="button" className={"cbtn" + (listening ? " rec" : "")} aria-label={listening ? "Stop listening" : "Speak"} onClick={toggleMic}><Icon d={IC.mic} /></button>
+              )}
             </div>
-            <p className="fine">Bots are AI and can be wrong. A thinking aid, not professional advice.</p>
+            <div className="underline">
+              {!council.direct && <><button type="button" className="modechip" onClick={() => setPlus(true)}>{modeLabel(council.mode, botMap)} replies</button><span aria-hidden>·</span></>}
+              <span>AI can be wrong. Not professional advice.</span>
+            </div>
           </div>
         )}
       </main>
@@ -238,7 +264,60 @@ export default function App({ email, limit }: { email: string; limit: number }) 
   );
 }
 
-function MsgView({ m, botMap }: { m: Item; botMap: Record<string, Bot> }) {
+// Short label for a council's reply mode.
+function modeLabel(mode: string, botMap: Record<string, Bot>) {
+  if (mode === "all") return "Everyone";
+  if (mode === "auto" || !mode) return "Best fit";
+  return botMap[mode] ? `Only ${botMap[mode].name}` : "Best fit";
+}
+
+function ModePicker({ council, members, disabled, onPick }: { council: Council; members: Bot[]; disabled: boolean; onPick: (m: string) => void }) {
+  const opts: [string, string, string][] = [["auto", "Best fit", "The 1-2 most relevant bots answer"], ["all", "Everyone", `All ${members.length} bots answer in turn`], ...members.map((b) => [b.id, `Only ${b.name}`, b.tagline] as [string, string, string])];
+  return (
+    <div className="modes" role="radiogroup" aria-label="Who replies">
+      <div className="mtitle">Who replies</div>
+      {opts.map(([v, l, d]) => (
+        <button key={v} type="button" role="radio" aria-checked={(council.mode || "auto") === v} disabled={disabled} onClick={() => onPick(v)}>
+          <span className="radio" /><span>{l}{d && <small>{d}</small>}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Popover({ children, onClose, className }: { children: React.ReactNode; onClose: () => void; className: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const away = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const t = setTimeout(() => document.addEventListener("mousedown", away), 0);
+    document.addEventListener("keydown", esc);
+    return () => { clearTimeout(t); document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [onClose]);
+  return <div ref={ref} className={className} role="menu">{children}</div>;
+}
+
+// Voice input with the browser's speech recognition (Chrome, Edge, Safari). Hidden where unsupported.
+type Rec = { lang: string; interimResults: boolean; continuous: boolean; start: () => void; stop: () => void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
+function useSpeech(text: string, setText: (t: string) => void) {
+  const [speech, setSpeech] = useState(false);
+  const [listening, setListening] = useState(false);
+  const rec = useRef<Rec | null>(null); const base = useRef("");
+  useEffect(() => { const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown }; setSpeech(!!(w.SpeechRecognition || w.webkitSpeechRecognition)); }, []);
+  const toggle = () => {
+    if (listening) { rec.current?.stop(); return; }
+    const w = window as unknown as { SpeechRecognition?: new () => Rec; webkitSpeechRecognition?: new () => Rec };
+    const C = w.SpeechRecognition || w.webkitSpeechRecognition; if (!C) return;
+    const r = new C(); r.lang = navigator.language || "en-US"; r.interimResults = true; r.continuous = false;
+    base.current = text ? text.trimEnd() + " " : "";
+    r.onresult = (e) => { let t = ""; for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; setText(base.current + t); };
+    r.onend = () => setListening(false); r.onerror = () => setListening(false);
+    rec.current = r; setListening(true); try { r.start(); } catch { setListening(false); }
+  };
+  return { speech, listening, toggle };
+}
+
+function MsgView({ m, botMap, onBot }: { m: Item; botMap: Record<string, Bot>; onBot: (b: Bot) => void }) {
   if (m.role === "user") return <div className="me">{m.content}</div>;
   if (m.role === "error") return <div className="err"><b>{m.head}</b> {m.content}</div>;
   if (m.role === "info") return <div className="note">{m.content}</div>;
@@ -253,9 +332,27 @@ function MsgView({ m, botMap }: { m: Item; botMap: Record<string, Bot> }) {
       {!!s.options?.length && <><h3>Your options</h3>{s.options.map((o, i) => <div className="opt" key={i}><b>{o.title}</b>{o.bestIf && <> <span className="tag">Best if {o.bestIf}</span></>}<div className="hint">For: {o.pros.join("; ")}</div><div className="hint">Against: {o.cons.join("; ")}</div></div>)}</>}
       {!!s.nextSteps?.length && <><h3>Small next steps</h3><ul>{s.nextSteps.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
       {s.disclaimer && <p className="hint">{s.disclaimer}</p>}
+      <div className="acts"><CopyBtn text={[s.summary, ...(s.options || []).map((o) => `- ${o.title}: for ${o.pros.join("; ")}; against ${o.cons.join("; ")}`), ...(s.nextSteps || []).map((x) => `- ${x}`)].join("\n")} /></div>
     </div>); }
-  const b = (m.bot_id && botMap[m.bot_id]) || { name: m.bot_name || "Former bot", color: "#888" };
-  return <div className="bot"><div className="hd"><Av b={b} /><span className="nm">{b.name}</span></div><div className="tx">{m.content}</div></div>;
+  const real = m.bot_id ? botMap[m.bot_id] : undefined;
+  const b = real || { name: m.bot_name || "Former bot", color: "#888" };
+  return (
+    <div className="bot">
+      <div className="hd">{real ? <button type="button" className="avbtn nmbtn" onClick={() => onBot(real)} title={`Edit ${b.name}`}><Av b={b} /><span className="nm">{b.name}</span></button> : <><Av b={b} /><span className="nm">{b.name}</span></>}</div>
+      <div className="tx">{m.content}</div>
+      <div className="acts"><CopyBtn text={m.content} /></div>
+    </div>
+  );
+}
+
+function CopyBtn({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button type="button" className="ib small" aria-label={done ? "Copied" : "Copy"} title={done ? "Copied" : "Copy"}
+      onClick={() => navigator.clipboard?.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); }, () => {})}>
+      <Icon d={done ? IC.check : IC.copy} />
+    </button>
+  );
 }
 
 type SB = ReturnType<typeof supabaseBrowser>;
@@ -272,6 +369,18 @@ function BotEditor({ sb, bot, draft, count, onClose, onSaved, onDeleted, onChat,
   const src = bot || draft;
   const [f, setF] = useState({ name: src?.name || "", tagline: src?.tagline || "", persona: src?.persona || "", color: src?.color || COLORS[count % COLORS.length], style: (src?.style || "balanced") as Style, tier: (src?.tier || "default") as Tier });
   const [err, setErr] = useState(""); const [saving, setSaving] = useState(false); const [writing, setWriting] = useState(false);
+  const [about, setAbout] = useState(""); const [drafting, setDrafting] = useState(false);
+  async function createFromDescription() {
+    if (about.trim().length < 4) return setErr("Describe who you want in a few words.");
+    setDrafting(true); setErr("");
+    try {
+      const res = await fetch("/api/assist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "bot", description: about }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.bot) setErr(j.message || "Couldn't create it. Try again.");
+      else setF((x) => ({ ...x, name: j.bot.name, tagline: j.bot.tagline, persona: j.bot.persona, style: j.bot.style }));
+    } catch { setErr("Connection lost. Try again."); }
+    setDrafting(false);
+  }
   async function writeWithAI() {
     if (!f.name.trim()) return setErr("Give the bot a name first, then add a few notes about them (optional).");
     setWriting(true); setErr("");
@@ -296,10 +405,19 @@ function BotEditor({ sb, bot, draft, count, onClose, onSaved, onDeleted, onChat,
   return (
     <Overlay onClose={onClose}>
       <h2>{bot ? `Edit ${bot.name}` : draft ? "Duplicate bot" : "Create a bot"}</h2>
-      {!bot && !draft && <div className="f"><label htmlFor="tp">Start from a template</label><select id="tp" defaultValue="" onChange={(e) => { const t = TEMPLATES[+e.target.value]; if (t) setF({ ...f, name: t.name, tagline: t.tagline, persona: t.persona, style: t.style, color: t.color }); }}><option value="">Blank bot</option>{TEMPLATES.map((t, i) => <option key={i} value={i}>{t.name}: {t.tagline}</option>)}</select></div>}
-      <div className="f"><label htmlFor="bn">Name</label><input type="text" id="bn" maxLength={30} value={f.name} onChange={set("name")} placeholder="e.g. Grandma Rosa" autoFocus /></div>
+      {!bot && !draft && (
+        <div className="describe">
+          <label htmlFor="about">Describe who you want</label>
+          <textarea id="about" rows={3} maxLength={2000} autoFocus value={about} onChange={(e) => setAbout(e.target.value)}
+            placeholder="e.g. Someone who went through a divorce with two kids and came out okay. Warm, practical, a bit funny." />
+          <div className="brow"><span className="hint">The AI fills in the name, tagline and personality below. Edit anything after.</span>
+            <button type="button" className="btn pri" style={{ marginLeft: "auto" }} disabled={drafting || about.trim().length < 4} onClick={createFromDescription}>{drafting ? "Creating…" : f.persona ? "Try again" : "Fill in with AI"}</button></div>
+        </div>
+      )}
+      {!bot && !draft && <div className="f"><label htmlFor="tp">Or start from a template</label><select id="tp" defaultValue="" onChange={(e) => { const t = TEMPLATES[+e.target.value]; if (t) setF({ ...f, name: t.name, tagline: t.tagline, persona: t.persona, style: t.style, color: t.color }); }}><option value="">Blank bot</option>{TEMPLATES.map((t, i) => <option key={i} value={i}>{t.name}: {t.tagline}</option>)}</select></div>}
+      <div className="f"><label htmlFor="bn">Name</label><input type="text" id="bn" maxLength={30} value={f.name} onChange={set("name")} placeholder="e.g. Grandma Rosa" autoFocus={!!bot || !!draft} /></div>
       <div className="f"><label htmlFor="bt">Tagline</label><input type="text" id="bt" maxLength={60} value={f.tagline} onChange={set("tagline")} placeholder="One line about who they are" /></div>
-      <div className="f"><div className="lrow"><label htmlFor="bp">Personality and instructions</label><button type="button" className="pill" disabled={writing} onClick={writeWithAI}>{writing ? "Writing…" : "Write it with AI"}</button></div><textarea id="bp" maxLength={2000} value={f.persona} onChange={set("persona")} placeholder="Jot a few notes (e.g. 'my blunt aunt who ran a bakery, hates debt') and press Write it with AI, or write the full personality yourself." /><div className="hint">Describe them like a person. The bot follows this closely.</div></div>
+      <div className="f"><div className="lrow"><label htmlFor="bp">Personality and instructions</label><button type="button" className="pill" disabled={writing} onClick={writeWithAI}>{writing ? "Writing…" : bot ? "Rewrite with AI" : "Write it with AI"}</button></div><textarea id="bp" maxLength={2000} value={f.persona} onChange={set("persona")} placeholder="Jot a few notes (e.g. 'my blunt aunt who ran a bakery, hates debt') and press Write it with AI, or write the full personality yourself." /><div className="hint">Describe them like a person. The bot follows this closely.</div></div>
       <div className="f"><span className="lab">Colour</span><div className="sw">{COLORS.map((c) => <button key={c} type="button" style={{ background: c }} aria-label={"Colour " + c} aria-pressed={c === f.color} onClick={() => setF({ ...f, color: c })} />)}</div></div>
       <div className="f two">
         <div><label htmlFor="bs">Reply length</label><select id="bs" value={f.style} onChange={set("style")}><option value="brief">Brief</option><option value="balanced">Balanced</option><option value="detailed">Detailed</option></select></div>
@@ -340,7 +458,7 @@ function CouncilEditor({ sb, council, preselect, bots, onClose, onNewBot, onSeed
           <button type="button" className="btn" onClick={() => onNewBot(picked)}>+ Create a new bot</button>
         </div>
       </div>
-      {picked.length > BIG_COUNCIL && <p className="bignote">Big council ({picked.length} bots). If everyone replies, each message uses {picked.length} replies and takes longer. <b>Best fit replies</b> is recommended{council ? " (choose it under the message box)" : ", and new big councils start on it"}. 3–5 bots usually works best.</p>}
+      {picked.length > BIG_COUNCIL && <p className="bignote">Big council ({picked.length} bots). Keep <b>Best fit replies</b> (the default) so only the 1–2 most relevant bots answer. With Everyone, each message uses {picked.length} replies. 3–5 bots usually works best.</p>}
       {err && <p className="errtxt">{err}</p>}
       <div className="row">
         {council && <Confirm label="Delete council" onConfirm={async () => { await sb.from("councils").delete().eq("id", council.id); onDeleted(council.id); }} />}

@@ -131,6 +131,18 @@ Rules:
 WHAT THEY WANT TO TALK THROUGH:
 ${description}`;
 
+export const botFromDescriptionPrompt = (description: string, purpose?: string) =>
+  `Create one AI advisor bot for a life-advice group chat, from the owner's description of who they want below.
+Return:
+- name: 1-3 words, at most 30 characters, memorable and fitting.
+- tagline: at most 60 characters.
+- persona: 2-4 sentences written to the bot in the second person ("You are..."), covering who they are, how they think, what they care about, how they talk, and what they push back on.
+- style: "brief", "balanced" or "detailed", whichever suits how this character would talk.
+The bot is a fictional archetype. Never impersonate a real, named, living person; if asked for one, create an archetype "inspired by" their public ideas and name it that way. It must not claim to be a licensed doctor, lawyer, therapist or financial adviser. Write in the owner's language.${purpose ? `\n\nThe bot will join a council whose purpose is: ${purpose}` : ""}
+
+OWNER'S DESCRIPTION:
+${description}`;
+
 export const personaPrompt = (name: string, notes: string) =>
   `Write a personality for an AI advisor bot named "${name}" in a life-advice group chat, based on the owner's rough notes below.
 Return a tagline (at most 60 characters) and a persona of 2-4 sentences in the second person ("You are..."), covering how it thinks, what it cares about, how it talks, and what it pushes back on.
@@ -151,6 +163,7 @@ export function cleanDraft(d: CouncilDraft): CouncilDraft {
   return { name: clip(d.name, 40) || "My council", purpose: clip(d.purpose, 200), bots };
 }
 
-// Councils bigger than this default to "best fit" replies, since everyone replying gets slow and costly.
+// Above this size, "everyone replies" gets slow and costly; the UI warns about it.
 export const BIG_COUNCIL = 5;
-export const defaultMode = (size: number) => (size > BIG_COUNCIL ? "auto" : "all");
+// Every council starts on "best fit": only the 1-2 most relevant bots answer unless asked.
+export const defaultMode = (_size?: number) => "auto";

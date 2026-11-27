@@ -10,6 +10,7 @@ export interface LLM {
   summarize(prompt: string, signal: AbortSignal): Promise<Summary>;
   draftCouncil(prompt: string, signal: AbortSignal): Promise<CouncilDraft>;
   writePersona(prompt: string, signal: AbortSignal): Promise<{ tagline: string; persona: string }>;
+  draftBot(prompt: string, signal: AbortSignal): Promise<{ name: string; tagline: string; persona: string; style: "brief" | "balanced" | "detailed" }>;
 }
 
 // GEMINI_MODEL answers Balanced and Deep bots and writes summaries.
@@ -35,6 +36,7 @@ const DraftSchema = z.object({
   bots: z.array(z.object({ name: z.string(), tagline: z.string(), persona: z.string(), style: z.enum(["brief", "balanced", "detailed"]) })).min(1).max(6),
 });
 const PersonaSchema = z.object({ tagline: z.string(), persona: z.string() });
+const BotSchema = z.object({ name: z.string(), tagline: z.string(), persona: z.string(), style: z.enum(["brief", "balanced", "detailed"]) });
 
 // Some models don't accept every thinking level. If the request is rejected for that, retry once without it.
 async function withThinkingFallback<T>(cfg: GenerateContentConfig, run: (c: GenerateContentConfig) => Promise<T>): Promise<T> {
@@ -85,6 +87,11 @@ export function geminiLLM(): LLM {
       const d = await json(MAIN(), ThinkingLevel.MEDIUM, prompt, DraftSchema, 8000, signal);
       if (!d) throw Object.assign(new Error("No draft"), { code: "refused" });
       return d;
+    },
+    async draftBot(prompt, signal) {
+      const b = await json(MAIN(), ThinkingLevel.LOW, prompt, BotSchema, 2000, signal);
+      if (!b) throw Object.assign(new Error("No bot"), { code: "refused" });
+      return b;
     },
     async writePersona(prompt, signal) {
       const p = await json(MAIN(), ThinkingLevel.LOW, prompt, PersonaSchema, 2000, signal);

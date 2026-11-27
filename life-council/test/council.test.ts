@@ -18,6 +18,7 @@ function fakeLLM(o: { crisis?: boolean; speakers?: string[]; refuse?: string; fa
     async summarize() { return { summary: "S", agreements: [], disagreements: [], options: [], nextSteps: [], disclaimer: "" }; },
     async draftCouncil() { return { name: "N", purpose: "P", bots: [] }; },
     async writePersona() { return { tagline: "T", persona: "P" }; },
+    async draftBot() { return { name: "N", tagline: "T", persona: "P", style: "brief" as const }; },
   };
   return { llm, calls };
 }
@@ -112,7 +113,12 @@ describe("council drafts", () => {
 
 import { defaultMode } from "@/lib/council";
 describe("council size", () => {
-  it("councils over 5 bots default to best-fit replies", () => {
-    expect(defaultMode(3)).toBe("all"); expect(defaultMode(5)).toBe("all"); expect(defaultMode(6)).toBe("auto");
+  it("every council defaults to best-fit replies", () => {
+    expect(defaultMode(3)).toBe("auto"); expect(defaultMode(6)).toBe("auto");
+  });
+  it("bot-from-description prompt carries the description, purpose and safety rules", async () => {
+    const { botFromDescriptionPrompt } = await import("@/lib/council");
+    const p = botFromDescriptionPrompt("someone who survived a divorce with kids", "Co-parenting council");
+    expect(p).toContain("survived a divorce"); expect(p).toContain("Co-parenting council"); expect(p).toMatch(/licensed/);
   });
 });
