@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import type { Bot, ChatEvent, Council, Msg, Style, Tier } from "@/lib/types";
+import type { Bot, ChatEvent, Council, Decision, Doc, Msg, Style, Tier, Vote } from "@/lib/types";
 import Wizard from "./Wizard";
 import InstallButton from "./Install";
 import { BIG_COUNCIL, defaultMode, MODERATOR } from "@/lib/council";
@@ -22,7 +22,7 @@ type Item = Msg | { role: "error"; head: string; content: string; key: number } 
 type Sheet = null | { kind: "bot"; bot?: Bot; draft?: Partial<Bot>; then?: (id: string) => void } | { kind: "council"; council?: Council; preselect?: string[] };
 
 const Icon = ({ d }: { d: string }) => <svg className="i" viewBox="0 0 24 24" aria-hidden><path d={d} /></svg>;
-const IC = { plus: "M12 5v14M5 12h14", up: "M12 19V5M6 11l6-6 6 6", menu: "M4 7h16M4 12h16M4 17h16", edit: "M4 20h4L19 9l-4-4L4 16z", chat: "M5 18l-1 3 4-2h9a3 3 0 003-3V7a3 3 0 00-3-3H7a3 3 0 00-3 3v8a3 3 0 001 2.2", sum: "M5 6h14M5 12h10M5 18h6", compose: "M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z", dots: "M12 5h.01M12 12h.01M12 19h.01", mic: "M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5 11a7 7 0 0014 0M12 18v3", copy: "M9 9h10v10H9zM5 15V5h10", check: "M5 12l5 5L20 7", review: "M9 11l2 2 4-4M4 5h16v11H8l-4 4z", ask: "M9.1 9a3 3 0 015.8 1c0 2-3 3-3 3M12 17h.01M12 22a10 10 0 100-20 10 10 0 000 20z", trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3", speak: "M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13", stopc: "M6 6h12v12H6z", reply: "M10 9V5l-7 7 7 7v-4c5 0 8 1.5 10 5-1-5-4-10-10-11z" };
+const IC = { plus: "M12 5v14M5 12h14", up: "M12 19V5M6 11l6-6 6 6", menu: "M4 7h16M4 12h16M4 17h16", edit: "M4 20h4L19 9l-4-4L4 16z", chat: "M5 18l-1 3 4-2h9a3 3 0 003-3V7a3 3 0 00-3-3H7a3 3 0 00-3 3v8a3 3 0 001 2.2", sum: "M5 6h14M5 12h10M5 18h6", compose: "M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z", dots: "M12 5h.01M12 12h.01M12 19h.01", mic: "M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5 11a7 7 0 0014 0M12 18v3", copy: "M9 9h10v10H9zM5 15V5h10", check: "M5 12l5 5L20 7", review: "M9 11l2 2 4-4M4 5h16v11H8l-4 4z", ask: "M9.1 9a3 3 0 015.8 1c0 2-3 3-3 3M12 17h.01M12 22a10 10 0 100-20 10 10 0 000 20z", debate: "M4 6h7v6H7l-3 3zM20 10h-7v6h4l3 3zM11 9h2", clip: "M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7", book: "M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 5v16M8 7h7", trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3", speak: "M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13", stopc: "M6 6h12v12H6z", reply: "M10 9V5l-7 7 7 7v-4c5 0 8 1.5 10 5-1-5-4-10-10-11z" };
 const Av = ({ b, sm, lg }: { b: Pick<Bot, "name" | "color"> & { avatar?: string }; sm?: boolean; lg?: boolean }) => <span className={"av" + (sm ? " sm" : "") + (lg ? " lg" : "") + (b.avatar ? " emo" : "")} style={{ background: b.color }}>{b.avatar || (b.name || "?")[0].toUpperCase()}</span>;
 const EMOJIS = ["🧭", "💼", "💰", "🛡️", "🔍", "💛", "🎯", "🌱", "🏅", "🧪", "🤝", "⚓", "☕", "🌏", "🏠", "📋", "🏺", "🦉", "🦁", "🐢", "🌙", "🔥", "🎨", "📚", "⚖️", "🧘", "👵", "👴", "🧒", "🤖"];
 
@@ -46,6 +46,14 @@ export default function App({ email, limit }: { email: string; limit: number }) 
   const [cpage, setCpage] = useState(false);
   const [confirm, setConfirm] = useState<null | { title: string; body: string; label: string; run: () => Promise<void> | void }>(null);
   const [rowMenu, setRowMenu] = useState<string | null>(null);
+  const [debateOpen, setDebateOpen] = useState(false);
+  const [docs, setDocs] = useState<Doc[]>([]);
+  const [uploading, setUploading] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [journal, setJournal] = useState(false);
+  const [decisions, setDecisions] = useState<Decision[]>([]);
+  const [recordFor, setRecordFor] = useState<null | { question: string; options: string[] }>(null);
+  const [reviewing, setReviewing] = useState<Decision | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [plus, setPlus] = useState(false);
   const { speech, listening, toggle: toggleMic } = useSpeech(text, setText);
@@ -71,8 +79,15 @@ export default function App({ email, limit }: { email: string; limit: number }) 
       if (b.error || c.error) setNote("Couldn't load your data. Check the database setup.");
       setBots((b.data as Bot[]) || []); setCouncils((c.data as Council[]) || []); setLoaded(true);
       refreshUsage();
+      sb.from("decisions").select("*").order("review_at").then(({ data }) => setDecisions((data as Decision[]) || []));
     })();
   }, [sb, refreshUsage]);
+
+  useEffect(() => {
+    setDocs([]);
+    if (!active) return;
+    sb.from("council_docs").select("id, name, created_at").eq("council_id", active).order("created_at").then(({ data }) => setDocs((data as Doc[]) || []));
+  }, [active, sb]);
 
   useEffect(() => {
     if (!active) { setItems([]); return; }
@@ -89,7 +104,7 @@ export default function App({ email, limit }: { email: string; limit: number }) 
   const pushErr = (head: string, content: string) => setItems((x) => [...x, { role: "error", head, content, key: ++keyN.current }]);
   const pushInfo = (content: string) => setItems((x) => [...x, { role: "info", content, key: ++keyN.current }]);
 
-  async function talk(action: "send" | "more" | "summarize" | "review" | "ask", msg?: string) {
+  async function talk(action: "send" | "more" | "summarize" | "review" | "ask" | "debate", msg?: string) {
     if (!council || busy) return;
     const ac = new AbortController(); ctl.current = ac; setBusy(true);
     let cur: { name: string; color: string; avatar?: string; host?: boolean; text: string } | null = null;
@@ -131,7 +146,7 @@ export default function App({ email, limit }: { email: string; limit: number }) 
     setCouncils((cs) => cs.map((c) => c.id === council.id ? { ...c, mode } : c));
     await sb.from("councils").update({ mode }).eq("id", council.id);
   }
-  function open(id: string) { setActive(id); setWiz(false); setGallery(false); setCpage(false); setRowMenu(null); setDrawer(false); setTimeout(() => window.innerWidth > 800 && box.current?.focus(), 50); }
+  function open(id: string) { setActive(id); setWiz(false); setGallery(false); setCpage(false); setJournal(false); setRowMenu(null); setDrawer(false); setTimeout(() => window.innerWidth > 800 && box.current?.focus(), 50); }
 
   async function seedBots(): Promise<Bot[]> {
     const { data, error } = await sb.from("bots").insert(TEMPLATES.map((t) => ({ ...t, tier: "default" }))).select();
@@ -145,10 +160,24 @@ export default function App({ email, limit }: { email: string; limit: number }) 
   }
 
   const fresh = loaded && !councils.length;
-  const showWizard = !council && loaded && !gallery && !cpage && (wiz || fresh);
-  const newCouncil = () => { if (busy) return; setActive(null); setGallery(false); setCpage(false); setWiz(true); setDrawer(false); };
-  const openGallery = () => { if (busy) return; setActive(null); setWiz(false); setCpage(false); setGallery(true); setDrawer(false); };
-  const openCouncilsPage = () => { if (busy) return; setActive(null); setWiz(false); setGallery(false); setCpage(true); setDrawer(false); };
+  const showWizard = !council && loaded && !gallery && !cpage && !journal && (wiz || fresh);
+  const newCouncil = () => { if (busy) return; setActive(null); setGallery(false); setCpage(false); setJournal(false); setWiz(true); setDrawer(false); };
+  const openGallery = () => { if (busy) return; setActive(null); setWiz(false); setCpage(false); setJournal(false); setGallery(true); setDrawer(false); };
+  const openJournal = () => { if (busy) return; setActive(null); setWiz(false); setCpage(false); setGallery(false); setJournal(true); setDrawer(false); };
+  const openCouncilsPage = () => { if (busy) return; setActive(null); setWiz(false); setGallery(false); setJournal(false); setCpage(true); setDrawer(false); };
+  const today = new Date().toISOString().slice(0, 10);
+  const dueCount = decisions.filter((d) => !d.reviewed_at && d.review_at <= today).length;
+  async function attach(file: File) {
+    if (!council) return;
+    setUploading(file.name);
+    try {
+      const fd = new FormData(); fd.append("file", file); fd.append("councilId", council.id);
+      const res = await fetch("/api/docs", { method: "POST", body: fd }); const j = await res.json().catch(() => ({}));
+      if (!res.ok) pushErr("Could not attach that file.", j.message || `Error ${res.status}.`);
+      else { setDocs((d) => [...d, j.doc]); pushInfo(`Attached ${j.doc.name}. Your bots will read it${j.truncated ? " (it was long, so only the first part is used)" : ""}.`); refreshUsage(); }
+    } catch { pushErr("Could not attach that file.", "Connection lost. Try again."); }
+    setUploading("");
+  }
   async function deleteCouncils(ids: string[]) {
     if (!ids.length) return;
     const { error } = await sb.from("councils").delete().in("id", ids);
@@ -220,6 +249,7 @@ export default function App({ email, limit }: { email: string; limit: number }) 
           ))}
         </div>
         <div className="foot">
+          <button type="button" className="instbtn" onClick={openJournal}><Icon d={IC.book} />Decision journal{dueCount > 0 && <span className="badge">{dueCount}</span>}</button>
           <button type="button" className="instbtn" onClick={() => { setDrawer(false); setAboutOpen(true); }}><svg className="i" viewBox="0 0 24 24" aria-hidden><path d="M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0" /></svg>About me</button>
           <InstallButton />
           <div className="acct"><span title={email}>{email}</span><form action="/auth/signout" method="post"><button>Sign out</button></form></div>
@@ -236,7 +266,7 @@ export default function App({ email, limit }: { email: string; limit: number }) 
               <span className="stk">{members.slice(0, 4).map((b) => <Av key={b.id} b={b} sm />)}</span>
               <span className="tt"><b>{council.name}</b><small>{council.direct ? (members[0]?.tagline || "One-on-one") : `${members.length} advisor${members.length === 1 ? "" : "s"} · ${modeLabel(council.mode, botMap)}`}</small></span>
             </button>
-          ) : <span className="tpill plain"><span className="tt"><b>{showWizard ? "New council" : gallery ? "My bots" : cpage ? "My councils" : "Life Council"}</b></span></span>}
+          ) : <span className="tpill plain"><span className="tt"><b>{showWizard ? "New council" : gallery ? "My bots" : cpage ? "My councils" : journal ? "Decision journal" : "Life Council"}</b></span></span>}
           <span style={{ flex: 1 }} />
           <div className="fab grp">
             <button type="button" aria-label="New council" title="New council" onClick={newCouncil}><Icon d={IC.compose} /></button>
@@ -247,7 +277,9 @@ export default function App({ email, limit }: { email: string; limit: number }) 
               {!council.direct && <ModePicker council={council} members={members} disabled={busy} onPick={(m) => { saveCouncilMode(m); setMenu(false); }} />}
               <button type="button" disabled={busy} onClick={() => { setMenu(false); talk("more"); }}><Icon d={IC.chat} />Keep talking</button>
               <button type="button" disabled={busy} onClick={() => { setMenu(false); talk("summarize"); }}><Icon d={IC.sum} />Summarize</button>
+              {!council.direct && <button type="button" disabled={busy} onClick={() => { setMenu(false); setDebateOpen(true); }}><Icon d={IC.debate} />Debate mode</button>}
               {!council.direct && <button type="button" disabled={busy} onClick={() => { setMenu(false); talk("ask"); }}><Icon d={IC.ask} />Ask me questions</button>}
+              <button type="button" disabled={!!uploading} onClick={() => { setMenu(false); fileRef.current?.click(); }}><Icon d={IC.clip} />Attach a document</button>
               {!council.direct && <button type="button" disabled={busy} onClick={() => { setMenu(false); talk("review"); }}><Icon d={IC.review} />Review round</button>}
               <button type="button" onClick={() => { setMenu(false); council.direct && members[0] ? setSheet({ kind: "bot", bot: members[0] }) : setSheet({ kind: "council", council }); }}><Icon d={IC.edit} />{council.direct ? "Edit bot" : "Edit council"}</button>
               <button type="button" className="danger" disabled={busy} onClick={() => { setMenu(false); askDeleteCouncils([council.id]); }}><Icon d={IC.trash} />Delete {council.direct ? "chat" : "council"}</button>
@@ -258,6 +290,9 @@ export default function App({ email, limit }: { email: string; limit: number }) 
           {gallery && !council ? (
             <BotsPage bots={bots} councils={councils} onCreate={() => setSheet({ kind: "bot" })} onChat={openDirect} onEdit={(b) => setSheet({ kind: "bot", bot: b })}
               onDuplicate={(b) => setSheet({ kind: "bot", draft: { ...b, name: (b.name + " copy").slice(0, 30) } })} onDelete={askDeleteBots} />
+          ) : journal && !council ? (
+            <JournalPage decisions={decisions} councils={councils} today={today} onReview={setReviewing} onOpen={open}
+              onDelete={(d) => setConfirm({ title: "Delete this decision?", body: "It is removed from your journal and your bots won't learn from it.", label: "Delete", run: async () => { await sb.from("decisions").delete().eq("id", d.id); setDecisions((x) => x.filter((y) => y.id !== d.id)); } })} />
           ) : cpage && !council ? (
             <CouncilsPage councils={councils} botMap={botMap} onOpen={open} onNew={newCouncil} onEdit={(c) => setSheet({ kind: "council", council: c })} onDelete={askDeleteCouncils} />
           ) : showWizard ? (
@@ -280,7 +315,7 @@ export default function App({ email, limit }: { email: string; limit: number }) 
               <div className="chips">{STARTERS.map((s) => <button key={s} type="button" className="pill" onClick={() => { setText(s); box.current?.focus(); }}>{s}</button>)}</div>
             </div>
           ) : null}
-          {council && items.map((m) => <MsgView key={"id" in m && m.id ? m.id : "key" in m ? "k" + m.key : Math.random()} m={m} botMap={botMap} onBot={(b) => setSheet({ kind: "bot", bot: b })} onPrivate={council.direct ? undefined : (b, q) => openDirect(b, `About what you said in "${council.name}": "${q.length > 220 ? q.slice(0, 220) + "…" : q}"\n\n`)} />)}
+          {council && items.map((m) => <MsgView key={"id" in m && m.id ? m.id : "key" in m ? "k" + m.key : Math.random()} m={m} botMap={botMap} onBot={(b) => setSheet({ kind: "bot", bot: b })} onRecord={(s) => setRecordFor({ question: [...items].reverse().find((x) => x.role === "user")?.content.replace(/^Debate: /, "") || council.name, options: (s.options || []).map((o) => o.title) })} onPrivate={council.direct ? undefined : (b, q) => openDirect(b, `About what you said in "${council.name}": "${q.length > 220 ? q.slice(0, 220) + "…" : q}"\n\n`)} />)}
           {live && <div className={"bot" + (live.host ? " host" : "")}><div className="hd"><Av b={live} /><span className="nm">{live.name}</span>{live.host && <span className="htag">asks you</span>}</div><div className={"tx" + (live.text ? "" : " wait")}>{live.text || "Thinking"}</div></div>}
         </div></div>
         {council && (
@@ -290,9 +325,18 @@ export default function App({ email, limit }: { email: string; limit: number }) 
                 {!council.direct && <ModePicker council={council} members={members} disabled={busy} onPick={(m) => { saveCouncilMode(m); setPlus(false); }} />}
                 <button type="button" disabled={busy} onClick={() => { setPlus(false); talk("more"); }}><Icon d={IC.chat} /><span>Keep talking<small>The bots react to each other</small></span></button>
                 <button type="button" disabled={busy} onClick={() => { setPlus(false); talk("summarize"); }}><Icon d={IC.sum} /><span>Summarize<small>Agreements, options and next steps</small></span></button>
+                {!council.direct && <button type="button" disabled={busy} onClick={() => { setPlus(false); setDebateOpen(true); }}><Icon d={IC.debate} /><span>Debate mode<small>3 rounds: positions, clash, final vote</small></span></button>}
+                <button type="button" disabled={!!uploading} onClick={() => { setPlus(false); fileRef.current?.click(); }}><Icon d={IC.clip} /><span>Attach a document<small>PDF, photo or text: an offer letter, budget, contract</small></span></button>
                 {!council.direct && <button type="button" disabled={busy} onClick={() => { setPlus(false); talk("ask"); }}><Icon d={IC.ask} /><span>Ask me questions<small>The Moderator asks what you haven&apos;t considered</small></span></button>}
                 {!council.direct && <button type="button" disabled={busy} onClick={() => { setPlus(false); talk("review"); }}><Icon d={IC.review} /><span>Review round<small>Each bot critiques the others, then a summary</small></span></button>}
               </Popover>
+            )}
+            <input ref={fileRef} type="file" hidden accept=".pdf,.txt,.md,.csv,image/png,image/jpeg,image/webp,image/heic" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) attach(f); }} />
+            {(docs.length > 0 || uploading) && (
+              <div className="docchips">
+                {docs.map((d) => <span key={d.id} className="docchip" title="Your bots read this document"><Icon d={IC.clip} />{d.name}<button type="button" aria-label={`Remove ${d.name}`} onClick={async () => { await sb.from("council_docs").delete().eq("id", d.id); setDocs((x) => x.filter((y) => y.id !== d.id)); }}>×</button></span>)}
+                {uploading && <span className="docchip wait"><Icon d={IC.clip} />Reading {uploading}…</span>}
+              </div>
             )}
             <div className="composer">
               <button type="button" className="cbtn" aria-label="Actions" aria-expanded={plus} onClick={() => setPlus((p) => !p)}><Icon d={IC.plus} /></button>
@@ -319,6 +363,17 @@ export default function App({ email, limit }: { email: string; limit: number }) 
         onDeleted={async (b) => { setSheet(null); askDeleteBots([b.id]); }}
         onChat={async (b) => { setSheet(null); await openDirect(b); }} />}
       {aboutOpen && <AboutMe sb={sb} onClose={() => setAboutOpen(false)} />}
+      {debateOpen && council && (
+        <DebateSheet initial={[...items].reverse().find((x) => x.role === "user")?.content.replace(/^Debate: /, "") || ""} bots={members.length}
+          onClose={() => setDebateOpen(false)} onStart={(motion) => { setDebateOpen(false); talk("debate", motion); }} />
+      )}
+      {recordFor && (
+        <RecordSheet sb={sb} question={recordFor.question} options={recordFor.options} councilId={council?.id || null} onClose={() => setRecordFor(null)}
+          onSaved={(d) => { setDecisions((x) => [...x, d]); setRecordFor(null); pushInfo(`Saved to your decision journal. We'll ask how it went on ${new Date(d.review_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}.`); }} />
+      )}
+      {reviewing && (
+        <ReviewSheet sb={sb} d={reviewing} onClose={() => setReviewing(null)} onSaved={(d) => { setDecisions((x) => x.map((y) => (y.id === d.id ? d : y))); setReviewing(null); }} />
+      )}
       {confirm && (
         <Overlay onClose={() => setConfirm(null)}>
           <h2>{confirm.title}</h2>
@@ -390,10 +445,12 @@ function useSpeech(text: string, setText: (t: string) => void) {
   return { speech, listening, toggle };
 }
 
-function MsgView({ m, botMap, onBot, onPrivate }: { m: Item; botMap: Record<string, Bot>; onBot: (b: Bot) => void; onPrivate?: (b: Bot, quote: string) => void }) {
+function MsgView({ m, botMap, onBot, onPrivate, onRecord }: { m: Item; botMap: Record<string, Bot>; onBot: (b: Bot) => void; onPrivate?: (b: Bot, quote: string) => void; onRecord?: (s: NonNullable<NonNullable<Msg["data"]>["summary"]>) => void }) {
   if (m.role === "user") return <div className="me">{m.content}</div>;
   if (m.role === "error") return <div className="err"><b>{m.head}</b> {m.content}</div>;
   if (m.role === "info") return <div className="note">{m.content}</div>;
+  if (m.role === "note" && m.data?.phase) return <div className="phase"><span>{m.data.phase}</span></div>;
+  if (m.role === "note" && m.data?.vote) return <VoteCard v={m.data.vote} botMap={botMap} />;
   if (m.role === "note") return m.data?.alert
     ? <div className="err"><b>Let&apos;s pause here.</b> It sounds like you may be going through something really hard, and that deserves a real person right now.<br />In Singapore: emergency <a href="tel:995"><b>995</b></a> · Samaritans of Singapore (24h) <a href="tel:1767"><b>1767</b></a> · IMH Mental Health Helpline (24h) <a href="tel:63892222"><b>6389 2222</b></a> · or text SOS on WhatsApp <b>9151 1767</b>.<br />Elsewhere: find a free, confidential line at <a href="https://findahelpline.com" target="_blank" rel="noreferrer">findahelpline.com</a>.</div>
     : <div className="note">{m.content}</div>;
@@ -412,6 +469,7 @@ function MsgView({ m, botMap, onBot, onPrivate }: { m: Item; botMap: Record<stri
       {!!s.options?.length && <><h3>Your options</h3>{s.options.map((o, i) => <div className="opt" key={i}><b>{o.title}</b>{o.bestIf && <> <span className="tag">Best if {o.bestIf}</span></>}<div className="hint">For: {o.pros.join("; ")}</div><div className="hint">Against: {o.cons.join("; ")}</div></div>)}</>}
       {!!s.nextSteps?.length && <><h3>Small next steps</h3><ul>{s.nextSteps.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
       {s.disclaimer && <p className="hint">{s.disclaimer}</p>}
+      {onRecord && <button type="button" className="btn pri recbtn" onClick={() => onRecord(s)}><Icon d={IC.book} />Record my decision</button>}
       <div className="acts"><CopyBtn text={[s.summary, ...(s.options || []).map((o) => `- ${o.title}: for ${o.pros.join("; ")}; against ${o.cons.join("; ")}`), ...(s.nextSteps || []).map((x) => `- ${x}`)].join("\n")} /></div>
     </div>); }
   const real = m.bot_id ? botMap[m.bot_id] : undefined;
@@ -476,6 +534,110 @@ const modelShort = (id?: string) => (id ? VENDOR_SHORT.find(([p]) => id.startsWi
 type ModelsInfo = { enabled: boolean; defaultName: string; models: { id: string; name: string; vendor: string; promptPerM: number; completionPerM: number }[]; error?: string };
 let modelsCache: Promise<ModelsInfo> | null = null;
 const loadModels = () => (modelsCache ??= fetch("/api/models").then((r) => r.json()).catch(() => ({ enabled: false, defaultName: "", models: [], error: "Couldn't load models." })));
+
+const STANCE_LABEL = { YES: "Yes", NO: "No", DEPENDS: "Depends" } as const;
+const RATINGS = ["Regret it", "Unsure", "Okay", "Good", "Great call"];
+
+function VoteCard({ v, botMap }: { v: Vote; botMap: Record<string, Bot> }) {
+  const n = v.items.length || 1;
+  const count = (s: "YES" | "NO" | "DEPENDS") => v.items.filter((x) => x.stance === s).length;
+  const changed = v.items.filter((x) => x.changed);
+  return (
+    <div className="card vote">
+      <div className="vhead"><b>{v.round === "opening" ? "Opening vote" : "Final vote"}</b><span className="hint">“{v.motion}”</span></div>
+      <div className="vbar" role="img" aria-label={`Yes ${count("YES")}, depends ${count("DEPENDS")}, no ${count("NO")}`}>
+        {(["YES", "DEPENDS", "NO"] as const).map((s) => count(s) > 0 && <span key={s} className={"vseg " + s.toLowerCase()} style={{ width: `${(count(s) / n) * 100}%` }}>{STANCE_LABEL[s]} {count(s)}</span>)}
+      </div>
+      <div className="vrows">{v.items.map((x) => { const b = botMap[x.bot_id] || { name: x.bot_name, color: "#888" }; return (
+        <div key={x.bot_id} className="vrow"><Av b={b} sm /><span className="vn">{x.bot_name}</span><span className={"vs " + x.stance.toLowerCase()}>{STANCE_LABEL[x.stance]}</span><span className="vc"><i style={{ width: `${x.confidence}%` }} /></span><span className="vp">{x.confidence}%</span>{x.changed && <span className="vchg">changed</span>}</div>); })}</div>
+      {v.round === "final" && <p className="hint">{changed.length ? `${changed.map((x) => x.bot_name).join(", ")} changed position during the debate.` : "Nobody changed position."}</p>}
+    </div>
+  );
+}
+
+function DebateSheet({ initial, bots, onClose, onStart }: { initial: string; bots: number; onClose: () => void; onStart: (motion: string) => void }) {
+  const [motion, setMotion] = useState(initial);
+  return (
+    <Overlay onClose={onClose}>
+      <h2>Debate mode</h2>
+      <p className="hint" style={{ marginTop: -6, fontSize: 14 }}>Your advisors take sides and argue it out in 3 rounds: <b>opening positions</b>, a <b>clash</b> where each attacks another advisor&apos;s strongest point, and a <b>final vote</b>. Then you get a summary and the Moderator&apos;s questions.</p>
+      <div className="f"><label htmlFor="motion">What should they debate?</label>
+        <textarea id="motion" rows={3} maxLength={500} value={motion} onChange={(e) => setMotion(e.target.value)} placeholder="e.g. Should I take the Singapore job and move away from my parents?" autoFocus />
+        <div className="hint">Phrase it as a yes/no question for the clearest vote. Uses about {bots * 3 + 2} replies and takes a minute or two.</div></div>
+      <div className="row"><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn pri" disabled={motion.trim().length < 5} onClick={() => onStart(motion.trim())}>Start debate</button></div>
+    </Overlay>
+  );
+}
+
+function RecordSheet({ sb, question, options, councilId, onClose, onSaved }: { sb: SB; question: string; options: string[]; councilId: string | null; onClose: () => void; onSaved: (d: Decision) => void }) {
+  const [decision, setDecision] = useState(""); const [reason, setReason] = useState(""); const [days, setDays] = useState(30); const [err, setErr] = useState(""); const [saving, setSaving] = useState(false);
+  async function save() {
+    if (!decision.trim()) return setErr("Write what you decided.");
+    setSaving(true);
+    const review_at = new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
+    const { data, error } = await sb.from("decisions").insert({ council_id: councilId, question: question.slice(0, 500), decision: decision.trim().slice(0, 1000), reason: reason.trim().slice(0, 1500), review_at }).select().single();
+    setSaving(false); if (error || !data) return setErr("Couldn't save: " + (error?.message || "unknown error")); onSaved(data as Decision);
+  }
+  return (
+    <Overlay onClose={onClose}>
+      <h2>Record my decision</h2>
+      <p className="hint" style={{ marginTop: -6 }}>About: “{question.slice(0, 140)}”</p>
+      {options.length > 0 && <div className="chips" style={{ justifyContent: "flex-start", marginBottom: 10 }}>{options.map((o) => <button key={o} type="button" className="pill" onClick={() => setDecision(o)}>{o}</button>)}</div>}
+      <div className="f"><label htmlFor="dec">What did you decide?</label><textarea id="dec" rows={2} maxLength={1000} value={decision} onChange={(e) => setDecision(e.target.value)} placeholder="e.g. Take the offer, but negotiate 2 trips home a year" autoFocus /></div>
+      <div className="f"><label htmlFor="why">Why? (optional)</label><textarea id="why" rows={2} maxLength={1500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="The main reasons, in a sentence or two" /></div>
+      <div className="f"><span className="lab">Ask me how it went in</span><div className="chips" style={{ justifyContent: "flex-start" }}>{[7, 30, 90, 180].map((n) => <button key={n} type="button" className={"pill" + (days === n ? " on" : "")} aria-pressed={days === n} onClick={() => setDays(n)}>{n < 30 ? `${n} days` : n === 30 ? "1 month" : `${n / 30} months`}</button>)}</div></div>
+      {err && <p className="errtxt">{err}</p>}
+      <div className="row"><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn pri" disabled={saving} onClick={save}>{saving ? "Saving…" : "Save to journal"}</button></div>
+    </Overlay>
+  );
+}
+
+function ReviewSheet({ sb, d, onClose, onSaved }: { sb: SB; d: Decision; onClose: () => void; onSaved: (d: Decision) => void }) {
+  const [outcome, setOutcome] = useState(d.outcome || ""); const [rating, setRating] = useState<number | null>(d.rating); const [err, setErr] = useState(""); const [saving, setSaving] = useState(false);
+  async function save() {
+    if (!outcome.trim()) return setErr("Write a line about how it went.");
+    setSaving(true);
+    const { data, error } = await sb.from("decisions").update({ outcome: outcome.trim().slice(0, 1500), rating, reviewed_at: new Date().toISOString() }).eq("id", d.id).select().single();
+    setSaving(false); if (error || !data) return setErr("Couldn't save: " + (error?.message || "unknown error")); onSaved(data as Decision);
+  }
+  return (
+    <Overlay onClose={onClose}>
+      <h2>How did it go?</h2>
+      <p className="hint" style={{ marginTop: -6 }}>You decided: <b>{d.decision}</b></p>
+      <div className="f"><label htmlFor="out">What happened?</label><textarea id="out" rows={3} maxLength={1500} value={outcome} onChange={(e) => setOutcome(e.target.value)} placeholder="e.g. Settled in well; the trips home made it work. Money is tighter than expected." autoFocus /></div>
+      <div className="f"><span className="lab">How do you feel about the decision now?</span><div className="chips" style={{ justifyContent: "flex-start" }}>{[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" className={"pill" + (rating === n ? " on" : "")} aria-pressed={rating === n} onClick={() => setRating(n)}>{RATINGS[n - 1]}</button>)}</div></div>
+      <p className="hint">Your bots learn from this next time you ask them something.</p>
+      {err && <p className="errtxt">{err}</p>}
+      <div className="row"><button type="button" className="btn" onClick={onClose}>Later</button><button type="button" className="btn pri" disabled={saving} onClick={save}>{saving ? "Saving…" : "Save"}</button></div>
+    </Overlay>
+  );
+}
+
+function JournalPage({ decisions, councils, today, onReview, onOpen, onDelete }: { decisions: Decision[]; councils: Council[]; today: string; onReview: (d: Decision) => void; onOpen: (id: string) => void; onDelete: (d: Decision) => void }) {
+  const due = decisions.filter((d) => !d.reviewed_at && d.review_at <= today);
+  const waiting = decisions.filter((d) => !d.reviewed_at && d.review_at > today);
+  const done = decisions.filter((d) => d.reviewed_at).sort((a, b) => (b.reviewed_at || "").localeCompare(a.reviewed_at || ""));
+  const date = (s: string) => new Date(s).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const row = (d: Decision) => { const c = councils.find((x) => x.id === d.council_id); return (
+    <div key={d.id} className="jrow">
+      <div className="jmain"><b>{d.decision}</b><small>{d.question}{c ? ` · ${c.name}` : ""}</small>
+        {d.reviewed_at ? <p className="jout">{d.outcome}{d.rating ? <span className="tag"> {RATINGS[d.rating - 1]}</span> : null}</p> : <small>{d.review_at <= today ? "Ready to review" : `Check-in on ${date(d.review_at)}`}</small>}</div>
+      <div className="jbtns">
+        {!d.reviewed_at && <button type="button" className={"btn" + (d.review_at <= today ? " pri" : "")} onClick={() => onReview(d)}>{d.review_at <= today ? "How did it go?" : "Update"}</button>}
+        {c && <button type="button" className="ib small" aria-label="Open council" title="Open council" onClick={() => onOpen(c.id)}><Icon d={IC.chat} /></button>}
+        <button type="button" className="ib small danger" aria-label="Delete decision" onClick={() => onDelete(d)}><Icon d={IC.trash} /></button>
+      </div>
+    </div>); };
+  return (
+    <div className="gallery">
+      <div className="hello" style={{ padding: "4vh 0 4px" }}><h1>Decision journal</h1><p>What you decided, and how it turned out. Your bots learn from the outcomes you record. Tap <b>Record my decision</b> under any summary to add one.</p></div>
+      {!decisions.length && <p className="note">No decisions yet. Ask your council something, tap Summarize, then Record my decision.</p>}
+      {due.length > 0 && <><div className="jsec">Ready to review</div>{due.map(row)}</>}
+      {waiting.length > 0 && <><div className="jsec">Waiting</div>{waiting.map(row)}</>}
+      {done.length > 0 && <><div className="jsec">Reviewed</div>{done.map(row)}</>}
+    </div>
+  );
+}
 
 function BotsPage({ bots, councils, onCreate, onChat, onEdit, onDuplicate, onDelete }: { bots: Bot[]; councils: Council[]; onCreate: () => void; onChat: (b: Bot) => void; onEdit: (b: Bot) => void; onDuplicate: (b: Bot) => void; onDelete: (ids: string[]) => void }) {
   const [selecting, setSelecting] = useState(false); const [sel, setSel] = useState<string[]>([]); const [menuFor, setMenuFor] = useState<string | null>(null); const [q, setQ] = useState("");

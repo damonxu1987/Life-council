@@ -18,17 +18,19 @@ export async function POST(req: Request) {
   if (!process.env.GEMINI_API_KEY) return bad("server_key", "The app's AI key isn't set up yet. Tell the app owner.", 500);
 
   const body = await req.json().catch(() => null) as { councilId?: string; action?: string; text?: string; who?: string } | null;
-  const action = body?.action === "more" || body?.action === "summarize" || body?.action === "review" || body?.action === "ask" ? body.action : "send";
+  const action = (["more", "summarize", "review", "ask", "debate"] as const).find((a) => a === body?.action) ?? "send";
   if (!body?.councilId) return bad("bad_request", "Missing council.", 400);
 
   // Row-level security limits every query below to this user's own rows. Independent reads run in parallel.
   const t0 = Date.now();
   const since = new Date(Date.now() - 864e5).toISOString();
-  const [{ data: council }, { data: recent }, { count }, { data: prof }] = await Promise.all([
+  const [{ data: council }, { data: recent }, { count }, { data: prof }, { data: docs }, { data: past }] = await Promise.all([
     supabase.from("councils").select("*").eq("id", body.councilId).maybeSingle<Council>(),
     supabase.from("messages").select("*").eq("council_id", body.councilId).order("id", { ascending: false }).limit(60),
     supabase.from("usage").select("id", { count: "exact", head: true }).gte("created_at", since),
     supabase.from("profiles").select("about, region").maybeSingle<{ about: string; region: string }>(),
+    supabase.from("council_docs").select("name, content").eq("council_id", body.councilId).order("created_at"),
+    supabase.from("decisions").select("decision, reason, outcome, rating").order("created_at", { ascending: false }).limit(5),
   ]);
   if (!council) return bad("not_found", "That council doesn't exist any more.", 404);
   const { data: botRows } = council.member_ids.length ? await supabase.from("bots").select("*").in("id", council.member_ids) : { data: [] as Bot[] };
@@ -52,7 +54,7 @@ export async function POST(req: Request) {
       const emit = (e: ChatEvent) => { try { controller.enqueue(enc.encode(JSON.stringify(e) + "\n")); } catch { /* client went away */ } };
       try {
         await runTurn({
-          action, about: prof?.about, region: prof?.region, allowModel: (id) => allowed.has(id), log: (line) => console.log(`[timing] action=${action} load_ms=${loadMs} ${line}`), text: body.text, who: body.who, council, bots, history, llm: geminiLLM(), signal: ctl.signal, emit,
+          action, about: prof?.about, region: prof?.region, docs: (docs as { name: string; content: string }[]) || [], past: (past as { decision: string; reason: string; outcome: string; rating: number | null }[]) || [], allowModel: (id) => allowed.has(id), log: (line) => console.log(`[timing] action=${action} load_ms=${loadMs} ${line}`), text: body.text, who: body.who, council, bots, history, llm: geminiLLM(), signal: ctl.signal, emit,
           save: async (m) => {
             const { data, error } = await supabase.from("messages").insert({ ...m, council_id: council.id }).select().single<Msg>();
             if (error || !data) throw new Error("save failed: " + error?.message);

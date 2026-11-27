@@ -61,7 +61,38 @@ create table if not exists public.profiles (
   updated_at timestamptz not null default now()
 );
 
+-- Documents attached to a council (text extracted on upload), shared with its bots as reference material.
+create table if not exists public.council_docs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  council_id uuid not null references public.councils on delete cascade,
+  name text not null check (char_length(name) between 1 and 120),
+  content text not null check (char_length(content) <= 60000),
+  created_at timestamptz not null default now()
+);
+create index if not exists council_docs_council_idx on public.council_docs (council_id);
+create index if not exists council_docs_user_idx on public.council_docs (user_id);
+
+-- Decision journal: what the user decided, and later how it turned out.
+create table if not exists public.decisions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  council_id uuid references public.councils on delete set null,
+  question text not null default '' check (char_length(question) <= 500),
+  decision text not null check (char_length(decision) between 1 and 1000),
+  reason text not null default '' check (char_length(reason) <= 1500),
+  review_at date not null default (now() + interval '30 days')::date,
+  outcome text not null default '' check (char_length(outcome) <= 1500),
+  rating smallint check (rating between 1 and 5),
+  reviewed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists decisions_user_idx on public.decisions (user_id, review_at);
+create index if not exists decisions_council_idx on public.decisions (council_id);
+
 alter table public.bots enable row level security;
+alter table public.council_docs enable row level security;
+alter table public.decisions enable row level security;
 alter table public.profiles enable row level security;
 alter table public.councils enable row level security;
 alter table public.messages enable row level security;
@@ -79,3 +110,7 @@ drop policy if exists "add own usage" on public.usage;
 create policy "add own usage" on public.usage for insert to authenticated with check (user_id = (select auth.uid()));
 drop policy if exists "own profile" on public.profiles;
 create policy "own profile" on public.profiles for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+drop policy if exists "own docs" on public.council_docs;
+create policy "own docs" on public.council_docs for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+drop policy if exists "own decisions" on public.decisions;
+create policy "own decisions" on public.decisions for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));

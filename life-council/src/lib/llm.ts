@@ -104,6 +104,18 @@ export function geminiLLM(): LLM {
   };
 }
 
+// Reads a PDF or image the user attached and returns its text (or a faithful description) for the bots.
+export async function extractDocument(base64: string, mimeType: string, name: string, signal: AbortSignal): Promise<string> {
+  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, ...(process.env.GEMINI_BASE_URL ? { httpOptions: { baseUrl: process.env.GEMINI_BASE_URL } } : {}) });
+  const r = await ai.models.generateContent({
+    model: MAIN(),
+    contents: [{ role: "user", parts: [{ inlineData: { mimeType, data: base64 } }, { text: `This is a document the user named "${name}". Transcribe all of its text faithfully, keeping numbers, dates, amounts and headings. If it is a photo or screenshot without much text, describe what it shows in detail. Output plain text only, no commentary.` }] }],
+    config: { abortSignal: signal, maxOutputTokens: 16000, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
+  });
+  if (r.promptFeedback?.blockReason) throw Object.assign(new Error("blocked"), { code: "refused" });
+  return (r.text || "").trim();
+}
+
 // Maps SDK errors to short codes the browser understands.
 export function errorCode(e: unknown): { code: string; message: string } {
   const name = (e as { name?: string })?.name;
