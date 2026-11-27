@@ -55,6 +55,7 @@ create index if not exists usage_user_idx on public.usage (user_id, created_at);
 create table if not exists public.profiles (
   user_id uuid primary key default auth.uid() references auth.users on delete cascade,
   about text not null default '' check (char_length(about) <= 1500),
+  region text not null default 'Singapore' check (char_length(region) between 1 and 60),
   updated_at timestamptz not null default now()
 );
 
