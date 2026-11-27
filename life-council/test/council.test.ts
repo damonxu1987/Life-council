@@ -38,6 +38,7 @@ describe("send", () => {
     expect(f.calls[0].system).toContain("Pragmatist persona");
     expect(f.calls[0].system).toContain("Other bots here: Optimist");
     expect(f.calls[0].system).toContain("Purpose of this chat: Big choices");
+    expect(f.calls[0].system).toContain("Practical over philosophical");
     expect(f.calls[2].tier).toBe("quick");
     expect(r.spent()).toBe(3);
   });
@@ -107,7 +108,7 @@ describe("council drafts", () => {
   });
   it("draft prompt carries the description and the safety rules", () => {
     const p = councilDraftPrompt("Should I move to Singapore?");
-    expect(p).toContain("Should I move to Singapore?"); expect(p).toMatch(/between 3 and 5/); expect(p).toMatch(/real, named, living person/); expect(p).toMatch(/licensed/);
+    expect(p).toContain("Should I move to Singapore?"); expect(p).toMatch(/between 3 and 5/); expect(p).toMatch(/Avoid mystical or philosophical archetypes/); expect(p).toMatch(/real, named, living person/); expect(p).toMatch(/licensed/);
   });
 });
 

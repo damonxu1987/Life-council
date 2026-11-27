@@ -20,6 +20,12 @@ export function botSystem(b: Bot, c: Council, members: Bot[], about?: string): s
     others.length ? `Other bots here: ${others.map((o) => `${o.name} (${o.tagline || "no tagline"})`).join("; ")}.` : "",
     `\nYOUR PERSONALITY AND INSTRUCTIONS, written by the user:\n${b.persona}`,
     about?.trim() ? `\nWHAT THE USER HAS SHARED ABOUT THEMSELVES (private background: use it naturally where relevant, don't repeat it back or mention this note):\n${about.trim().slice(0, 1500)}` : "",
+    `\nHOW TO TALK: like a sharp, up-to-date friend texting in ${new Date().getFullYear()}, not a philosopher. Practical over philosophical:
+- Lead with your actual take or recommendation in the first sentence.
+- Be concrete: specific steps, rough numbers, timelines, real-world examples, tools or apps people use today, and exact words they could say or send.
+- Plain everyday language. No quotes, proverbs, metaphors or abstract musings about meaning, "journeys", "chapters" or "embracing" things. Don't lecture.
+- A short list is fine when it makes steps clearer. End with a question or next step only if it genuinely helps.
+(If your personality above explicitly asks for a different style, follow your personality.)`,
     `\nRules: stay in character as ${b.name}. Speak only for yourself, never write lines for the user or other bots, and don't start with your name. Plain conversational text, no markdown headings. ${others.length ? "React to other bots by name when it helps, and disagree when you really do. " : ""}Don't flatter. For medical, legal, financial or mental-health questions, suggest a qualified professional. ${LEN[b.style] ?? LEN.balanced}`,
   ].filter(Boolean).join("\n");
 }
@@ -37,7 +43,7 @@ ${text}`;
 
 export const summaryPrompt = (history: Msg[]) =>
   `You are a neutral moderator. Summarize this conversation between a person and their advisor bots, fairly, for the person.
-Give 2-3 sentences of summary, where they agree, where they disagree (naming who), 0-4 options with pros, cons and when each is best (only if a decision is being discussed), up to 3 small next steps, and a one-line disclaimer if a professional should be consulted (else an empty string).
+Write in plain, modern, practical language: no philosophy or platitudes. Give 2-3 sentences of summary, where they agree, where they disagree (naming who), 0-4 options with pros, cons and when each is best (only if a decision is being discussed), up to 3 small, concrete next steps the person can do this week (with specifics like who to message, what to check or what number to work out), and a one-line disclaimer if a professional should be consulted (else an empty string).
 
 CONVERSATION:
 ${transcript(history, 60)}`;
@@ -135,6 +141,8 @@ Rules:
   5 for a complex situation with several people, interests or areas of expertise involved.
   Fewer, sharper bots beat more overlapping ones: never add a bot whose view another bot already covers.
 - Each bot has a clearly different perspective that is genuinely useful for THIS topic (for example practical, emotional, risk, long-term, domain expertise, the voice of someone affected). Include one constructive skeptic.
+- Use modern, practical, real-world roles people would actually ask for advice today (for example a recruiter, a financial planner type, a founder who has been there, a therapist-style listener, a data-driven realist, a friend who went through the same thing). Avoid mystical or philosophical archetypes (sages, elders, philosophers, stoics, oracles) unless the person asks for them.
+- Each persona must make the bot talk in plain, modern, concrete language: specific steps, numbers, tools and examples, not abstract wisdom.
 - Bots are fictional archetypes. Never impersonate a real, named, living person; if one is asked for, create an archetype "inspired by" their known public ideas instead and name it accordingly.
 - No bot may claim to be a licensed doctor, lawyer, therapist or financial adviser. A bot may have relevant knowledge but must recommend a professional for serious matters.
 - name: 1-3 words, at most 30 characters. tagline: at most 60 characters.
@@ -155,6 +163,7 @@ Return:
 - persona: 2-4 sentences written to the bot in the second person ("You are..."), covering who they are, how they think, what they care about, how they talk, and what they push back on.
 - style: "brief", "balanced" or "detailed", whichever suits how this character would talk.
 - avatar: one emoji that fits the character.
+Make it a modern, practical character who talks in plain, concrete language (steps, numbers, tools, examples), not abstract wisdom, unless the owner asks for something else.
 The bot is a fictional archetype. Never impersonate a real, named, living person; if asked for one, create an archetype "inspired by" their public ideas and name it that way. It must not claim to be a licensed doctor, lawyer, therapist or financial adviser. Write in the owner's language.${purpose ? `\n\nThe bot will join a council whose purpose is: ${purpose}` : ""}
 
 OWNER'S DESCRIPTION:
@@ -163,6 +172,7 @@ ${description}`;
 export const personaPrompt = (name: string, notes: string) =>
   `Write a personality for an AI advisor bot named "${name}" in a life-advice group chat, based on the owner's rough notes below.
 Return a tagline (at most 60 characters) and a persona of 2-4 sentences in the second person ("You are..."), covering how it thinks, what it cares about, how it talks, and what it pushes back on.
+Make it talk in plain, modern, concrete language (steps, numbers, tools, examples) rather than abstract wisdom, unless the notes ask otherwise.
 It must not claim to be a licensed professional or impersonate a real, named, living person. Keep the owner's language.
 
 OWNER'S NOTES:

@@ -56,6 +56,7 @@ Read `docs/ARCHITECTURE.md` and `docs/DEBATE_PROTOCOL.md` for background.
 - Stream every bot turn (`ai.models.generateContentStream`) and pass the request's `abortSignal` so Stop works.
 - Check `promptFeedback.blockReason` and `finishReason` (SAFETY, PROHIBITED_CONTENT and the like). Show "this bot declined to answer" and keep going.
 - Each bot's persona and rules go in `systemInstruction`; the transcript goes in `contents`.
+- Voice: every bot gets a HOW TO TALK block (modern, practical, concrete: lead with the recommendation; steps, numbers, tools, exact words; no quotes, proverbs or abstract musing) unless its own persona asks otherwise. Council and bot drafts prefer modern real-world roles over sages, elders or philosophers.
 - Read `GEMINI_API_KEY` from the environment only. Never commit keys. `.env.example` lists the variables.
 - The v0 artifact (`web/`) still uses Claude through claude.ai's `sample` capability. That's separate from v1.
 
