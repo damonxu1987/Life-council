@@ -24,7 +24,7 @@ type Item = Msg | { role: "error"; head: string; content: string; key: number } 
 type Sheet = null | { kind: "bot"; bot?: Bot; draft?: Partial<Bot>; then?: (id: string) => void } | { kind: "council"; council?: Council; preselect?: string[] } | { kind: "advisors" };
 
 const Icon = ({ d }: { d: string }) => <svg className="i" viewBox="0 0 24 24" aria-hidden><path d={d} /></svg>;
-const IC = { brain: "M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a2 2 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1", wa: "M12 3a9 9 0 00-7.8 13.5L3 21l4.6-1.2A9 9 0 1012 3zM8.5 8.5c.3-.7.7-.7 1-.7h.6c.2 0 .4 0 .6.5l.8 1.9c.1.2.1.4 0 .6l-.5.7c-.1.2-.2.3 0 .6.5.9 1.6 2 2.6 2.5.3.1.4.1.6-.1l.7-.8c.2-.2.4-.2.6-.1l1.8.9c.3.1.4.2.4.4 0 .5-.2 1.2-.6 1.5-.5.5-1.6.9-3.2.3-2-.8-3.7-2.6-4.5-4.2-.6-1.4-.3-2.5.1-3z", style: "M4 6h16M4 12h10M4 18h6M18 14l2 2-4 4h-2v-2z", people: "M9 11a3 3 0 100-6 3 3 0 000 6zM3 20a6 6 0 0112 0M16 11a3 3 0 100-6M18 20a6 6 0 00-3-5.2", minus: "M5 12h14", plus: "M12 5v14M5 12h14", up: "M12 19V5M6 11l6-6 6 6", menu: "M4 7h16M4 12h16M4 17h16", edit: "M4 20h4L19 9l-4-4L4 16z", chat: "M5 18l-1 3 4-2h9a3 3 0 003-3V7a3 3 0 00-3-3H7a3 3 0 00-3 3v8a3 3 0 001 2.2", sum: "M5 6h14M5 12h10M5 18h6", compose: "M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z", dots: "M12 5h.01M12 12h.01M12 19h.01", mic: "M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5 11a7 7 0 0014 0M12 18v3", copy: "M9 9h10v10H9zM5 15V5h10", check: "M5 12l5 5L20 7", review: "M9 11l2 2 4-4M4 5h16v11H8l-4 4z", ask: "M9.1 9a3 3 0 015.8 1c0 2-3 3-3 3M12 17h.01M12 22a10 10 0 100-20 10 10 0 000 20z", debate: "M4 6h7v6H7l-3 3zM20 10h-7v6h4l3 3zM11 9h2", clip: "M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7", book: "M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 5v16M8 7h7", trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3", speak: "M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13", stopc: "M6 6h12v12H6z", reply: "M10 9V5l-7 7 7 7v-4c5 0 8 1.5 10 5-1-5-4-10-10-11z" };
+const IC = { share: "M12 15V3M8 7l4-4 4 4M5 11v9h14v-9", brain: "M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a2 2 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1", wa: "M12 3a9 9 0 00-7.8 13.5L3 21l4.6-1.2A9 9 0 1012 3zM8.5 8.5c.3-.7.7-.7 1-.7h.6c.2 0 .4 0 .6.5l.8 1.9c.1.2.1.4 0 .6l-.5.7c-.1.2-.2.3 0 .6.5.9 1.6 2 2.6 2.5.3.1.4.1.6-.1l.7-.8c.2-.2.4-.2.6-.1l1.8.9c.3.1.4.2.4.4 0 .5-.2 1.2-.6 1.5-.5.5-1.6.9-3.2.3-2-.8-3.7-2.6-4.5-4.2-.6-1.4-.3-2.5.1-3z", style: "M4 6h16M4 12h10M4 18h6M18 14l2 2-4 4h-2v-2z", people: "M9 11a3 3 0 100-6 3 3 0 000 6zM3 20a6 6 0 0112 0M16 11a3 3 0 100-6M18 20a6 6 0 00-3-5.2", minus: "M5 12h14", plus: "M12 5v14M5 12h14", up: "M12 19V5M6 11l6-6 6 6", menu: "M4 7h16M4 12h16M4 17h16", edit: "M4 20h4L19 9l-4-4L4 16z", chat: "M5 18l-1 3 4-2h9a3 3 0 003-3V7a3 3 0 00-3-3H7a3 3 0 00-3 3v8a3 3 0 001 2.2", sum: "M5 6h14M5 12h10M5 18h6", compose: "M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z", dots: "M12 5h.01M12 12h.01M12 19h.01", mic: "M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5 11a7 7 0 0014 0M12 18v3", copy: "M9 9h10v10H9zM5 15V5h10", check: "M5 12l5 5L20 7", review: "M9 11l2 2 4-4M4 5h16v11H8l-4 4z", ask: "M9.1 9a3 3 0 015.8 1c0 2-3 3-3 3M12 17h.01M12 22a10 10 0 100-20 10 10 0 000 20z", debate: "M4 6h7v6H7l-3 3zM20 10h-7v6h4l3 3zM11 9h2", clip: "M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7", book: "M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 5v16M8 7h7", trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3", speak: "M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13", stopc: "M6 6h12v12H6z", reply: "M10 9V5l-7 7 7 7v-4c5 0 8 1.5 10 5-1-5-4-10-10-11z" };
 const Av = ({ b, sm, lg }: { b: Pick<Bot, "name" | "color"> & { avatar?: string }; sm?: boolean; lg?: boolean }) => <span className={"av" + (sm ? " sm" : "") + (lg ? " lg" : "") + (b.avatar ? " emo" : "")} style={{ background: b.color }}>{b.avatar || (b.name || "?")[0].toUpperCase()}</span>;
 const EMOJIS = ["🧭", "💼", "💰", "🛡️", "🔍", "💛", "🎯", "🌱", "🏅", "🧪", "🤝", "⚓", "☕", "🌏", "🏠", "📋", "🏺", "🦉", "🦁", "🐢", "🌙", "🔥", "🎨", "📚", "⚖️", "🧘", "👵", "👴", "🧒", "🤖"];
 
@@ -60,6 +60,7 @@ export default function App({ email, limit }: { email: string; limit: number }) 
   const [memOpen, setMemOpen] = useState(false);
   const [memCount, setMemCount] = useState<number | null>(null);
   const [styleOpen, setStyleOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [plus, setPlus] = useState(false);
   const { speech, listening, toggle: toggleMic } = useSpeech(text, setText);
   // App shortcut "New council" opens /?new=1
@@ -75,6 +76,7 @@ export default function App({ email, limit }: { email: string; limit: number }) 
     if (aboutOpen) return setAboutOpen(false);
     if (memOpen) return setMemOpen(false);
     if (styleOpen) return setStyleOpen(false);
+    if (inviteOpen) return setInviteOpen(false);
     if (sheet) return setSheet(null);
     if (menu || plus || rowMenu) { setMenu(false); setPlus(false); setRowMenu(null); return; }
     if (drawer) return setDrawer(false);
@@ -319,6 +321,7 @@ export default function App({ email, limit }: { email: string; limit: number }) 
           <button type="button" className="instbtn" onClick={openJournal}><Icon d={IC.book} />Decision journal{dueCount > 0 && <span className="badge">{dueCount}</span>}</button>
           <button type="button" className="instbtn" onClick={() => { setDrawer(false); setMemOpen(true); }}><Icon d={IC.brain} />Memory{memCount ? <small className="cnt">{memCount}</small> : null}</button>
           <button type="button" className="instbtn" onClick={() => { setDrawer(false); setAboutOpen(true); }}><svg className="i" viewBox="0 0 24 24" aria-hidden><path d="M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0" /></svg>About me</button>
+          <button type="button" className="instbtn" onClick={() => { setDrawer(false); setInviteOpen(true); }}><Icon d={IC.share} />Share app &amp; install link</button>
           <InstallButton />
           <div className="acct"><span title={email}>{email}</span><form action="/auth/signout" method="post"><button>Sign out</button></form></div>
           {used !== null && <div className="left2">{Math.max(0, limit - used)} of {limit} replies left today</div>}
@@ -345,13 +348,10 @@ export default function App({ email, limit }: { email: string; limit: number }) 
               {!council.direct && <ModePicker council={council} members={members} disabled={busy} onPick={(m) => { saveCouncilMode(m); setMenu(false); }} />}
               {!council.direct && <button type="button" onClick={() => { setMenu(false); setSheet({ kind: "advisors" }); }}><Icon d={IC.people} />Advisors &amp; AI models</button>}
               <button type="button" onClick={() => { setMenu(false); setStyleOpen(true); }}><Icon d={IC.style} />Discussion style<small className="msub">{(DISCUSSION_STYLES.find((x) => x.id === council.style) || DISCUSSION_STYLES[0]).label}</small></button>
-              <button type="button" onClick={() => { setMenu(false); setMemOpen(true); }}><Icon d={IC.brain} />Memory</button>
               <button type="button" disabled={busy} onClick={() => { setMenu(false); talk("more"); }}><Icon d={IC.chat} />Keep talking</button>
               <button type="button" disabled={busy} onClick={() => { setMenu(false); talk("summarize"); }}><Icon d={IC.sum} />Summarize</button>
-              {!council.direct && <button type="button" disabled={busy} onClick={() => { setMenu(false); setDebateOpen(true); }}><Icon d={IC.debate} />Debate mode</button>}
               {!council.direct && <button type="button" disabled={busy} onClick={() => { setMenu(false); talk("ask"); }}><Icon d={IC.ask} />Ask me questions</button>}
               <button type="button" disabled={!!uploading} onClick={() => { setMenu(false); fileRef.current?.click(); }}><Icon d={IC.clip} />Attach a document</button>
-              {!council.direct && <button type="button" disabled={busy} onClick={() => { setMenu(false); talk("review"); }}><Icon d={IC.review} />Review round</button>}
               <button type="button" onClick={() => { setMenu(false); council.direct && members[0] ? setSheet({ kind: "bot", bot: members[0] }) : setSheet({ kind: "council", council }); }}><Icon d={IC.edit} />{council.direct ? "Edit bot" : "Edit council"}</button>
               <button type="button" className="danger" disabled={busy} onClick={() => { setMenu(false); askDeleteCouncils([council.id]); }}><Icon d={IC.trash} />Delete {council.direct ? "chat" : "council"}</button>
             </Popover>
@@ -440,6 +440,7 @@ export default function App({ email, limit }: { email: string; limit: number }) 
         onChat={async (b) => { setSheet(null); await openDirect(b); }}
         onEditCouncil={() => setSheet({ kind: "council", council })}
         onNewBot={() => setSheet({ kind: "bot", then: (id) => addToCouncil(council.id, id) })} />}
+      {inviteOpen && <InviteSheet onClose={() => setInviteOpen(false)} />}
       {memOpen && <MemorySheet sb={sb} council={council} onClose={() => setMemOpen(false)} onCount={setMemCount} />}
       {styleOpen && council && <StyleSheet council={council} onClose={() => setStyleOpen(false)} onPick={(st) => { setStyleOpen(false); saveStyle(st); }} />}
       {aboutOpen && <AboutMe sb={sb} onClose={() => setAboutOpen(false)} />}
@@ -551,7 +552,7 @@ function MsgView({ m, botMap, onBot, onPrivate, onRecord, onShare }: { m: Item; 
       {s.disclaimer && <p className="hint">{s.disclaimer}</p>}
       <div className="recrow">
         {onRecord && <button type="button" className="btn pri recbtn" onClick={() => onRecord(s)}><Icon d={IC.book} />Record my decision</button>}
-        {onShare && <button type="button" className="btn wabtn" onClick={() => onShare(s)}><Icon d={IC.wa} />WhatsApp</button>}
+        {onShare && <button type="button" className="btn wabtn" onClick={() => onShare(s)}><Icon d={IC.wa} />Share</button>}
       </div>
       <div className="acts"><CopyBtn text={[s.summary, ...(s.options || []).map((o) => `- ${o.title}: for ${o.pros.join("; ")}; against ${o.cons.join("; ")}`), ...(s.nextSteps || []).map((x) => `- ${x}`)].join("\n")} /></div>
     </div>); }
@@ -669,7 +670,7 @@ function RecordSheet({ sb, question, options, councilId, councilName, onClose, o
       <div className="f"><label htmlFor="why">Why? (optional)</label><textarea id="why" rows={2} maxLength={1500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="The main reasons, in a sentence or two" /></div>
       <div className="f"><span className="lab">Ask me how it went in</span><div className="chips" style={{ justifyContent: "flex-start" }}>{[7, 30, 90, 180].map((n) => <button key={n} type="button" className={"pill" + (days === n ? " on" : "")} aria-pressed={days === n} onClick={() => setDays(n)}>{n < 30 ? `${n} days` : n === 30 ? "1 month" : `${n / 30} months`}</button>)}</div></div>
       {err && <p className="errtxt">{err}</p>}
-      <div className="row"><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn wabtn" disabled={saving} onClick={() => save(true)}><Icon d={IC.wa} />Save &amp; send</button><button type="button" className="btn pri" disabled={saving} onClick={() => save()}>{saving ? "Saving…" : "Save to journal"}</button></div>
+      <div className="row"><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn wabtn" disabled={saving} onClick={() => save(true)}><Icon d={IC.wa} />Save &amp; share</button><button type="button" className="btn pri" disabled={saving} onClick={() => save()}>{saving ? "Saving…" : "Save to journal"}</button></div>
     </Overlay>
   );
 }
@@ -706,7 +707,7 @@ function JournalPage({ decisions, councils, today, onReview, onOpen, onDelete }:
         {d.reviewed_at ? <p className="jout">{d.outcome}{d.rating ? <span className="tag"> {RATINGS[d.rating - 1]}</span> : null}</p> : <small>{d.review_at <= today ? "Ready to review" : `Check-in on ${date(d.review_at)}`}</small>}</div>
       <div className="jbtns">
         {!d.reviewed_at && <button type="button" className={"btn" + (d.review_at <= today ? " pri" : "")} onClick={() => onReview(d)}>{d.review_at <= today ? "How did it go?" : "Update"}</button>}
-        <button type="button" className="ib small wa" aria-label="Send to WhatsApp" title="Send to WhatsApp" onClick={() => shareWhatsApp(decisionShareText(d, c?.name))}><Icon d={IC.wa} /></button>
+        <button type="button" className="ib small wa" aria-label="Share to WhatsApp or another app" title="Share" onClick={() => shareWhatsApp(decisionShareText(d, c?.name))}><Icon d={IC.wa} /></button>
         {c && <button type="button" className="ib small" aria-label="Open council" title="Open council" onClick={() => onOpen(c.id)}><Icon d={IC.chat} /></button>}
         <button type="button" className="ib small danger" aria-label="Delete decision" onClick={() => onDelete(d)}><Icon d={IC.trash} /></button>
       </div>
@@ -1148,8 +1149,13 @@ function StyleSheet({ council, onClose, onPick }: { council: Council; onClose: (
 }
 
 // ---------- Share to WhatsApp ----------
+// Opens the phone's share sheet so the person picks the app (WhatsApp, WhatsApp Business, Telegram...) and then the chat.
+// Where the browser has no share sheet (most desktops), falls back to WhatsApp's own link, which asks for the chat.
 function shareWhatsApp(text: string) {
-  window.open("https://wa.me/?text=" + encodeURIComponent(text.slice(0, 3000)), "_blank", "noopener,noreferrer");
+  const t = text.slice(0, 3000);
+  const nav = navigator as Navigator & { share?: (d: { text?: string; title?: string; url?: string }) => Promise<void> };
+  if (typeof nav.share === "function") { nav.share({ text: t }).catch(() => { /* cancelled */ }); return; }
+  window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank", "noopener,noreferrer");
 }
 function summaryShareText(council: string, question: string, s: NonNullable<NonNullable<Msg["data"]>["summary"]>) {
   return [
@@ -1168,4 +1174,25 @@ function decisionShareText(d: { decision: string; question: string; reason?: str
     d.review_at ? `📅 Check-in: ${new Date(d.review_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}` : "",
     council ? `— thought through with my ${/council/i.test(council) ? council : council + " council"} on Life Council` : "— via Life Council",
   ].filter(Boolean).join("\n");
+}
+
+// ---------- Share the app: a link friends open on iPhone or Android to install it ----------
+function InviteSheet({ onClose }: { onClose: () => void }) {
+  const link = (typeof window !== "undefined" ? window.location.origin : "https://life-council.vercel.app") + "/install";
+  const [copied, setCopied] = useState(false);
+  const msg = `Try Life Council: make your own council of AI advisors and talk through life decisions.\nInstall it on iPhone or Android: ${link}`;
+  return (
+    <Overlay onClose={onClose}>
+      <h2>Share the app</h2>
+      <p className="hint" style={{ marginTop: -6 }}>Send this link. It shows friends how to install Life Council on iPhone (Safari → Add to Home Screen) or Android, then sign in.</p>
+      <div className="linkbox"><span>{link}</span></div>
+      <div className="row" style={{ justifyContent: "flex-start" }}>
+        <button type="button" className="btn wabtn" onClick={() => shareWhatsApp(msg)}><Icon d={IC.share} />Share link</button>
+        <button type="button" className="btn" onClick={async () => { try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* clipboard blocked */ } }}>{copied ? "Copied" : "Copy link"}</button>
+        <a className="btn" href="/install" target="_blank" rel="noopener">Open page</a>
+      </div>
+      <p className="hint">Friends sign in with Google or an email link. If you set an invite list (ALLOWED_EMAILS), add their email there first.</p>
+      <div className="row"><button type="button" className="btn pri" onClick={onClose}>Done</button></div>
+    </Overlay>
+  );
 }

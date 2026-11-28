@@ -16,7 +16,7 @@ export async function middleware(request: NextRequest) {
   });
   const { data: { user } } = await supabase.auth.getUser();
   const path = request.nextUrl.pathname;
-  const open = path.startsWith("/login") || path.startsWith("/auth");
+  const open = path.startsWith("/login") || path.startsWith("/auth") || path === "/install"; // /install: public how-to-install page
   if (!user && !open) {
     if (path.startsWith("/api/")) return NextResponse.json({ code: "signed_out", message: "Please sign in again." }, { status: 401 });
     const url = request.nextUrl.clone(); url.pathname = "/login"; url.search = "";
