@@ -12,6 +12,7 @@ export interface LLM {
   summarize(prompt: string, signal: AbortSignal): Promise<Summary>;
   draftCouncil(prompt: string, signal: AbortSignal): Promise<CouncilDraft>;
   writePersona(prompt: string, signal: AbortSignal): Promise<{ tagline: string; persona: string }>;
+  facts?(prompt: string, signal: AbortSignal): Promise<string[]>;
   draftBot(prompt: string, signal: AbortSignal): Promise<{ name: string; tagline: string; persona: string; style: "brief" | "balanced" | "detailed"; avatar?: string; fit?: Fit }>;
 }
 
@@ -37,6 +38,7 @@ const DraftSchema = z.object({
   name: z.string(), purpose: z.string(),
   bots: z.array(z.object({ name: z.string(), tagline: z.string(), persona: z.string(), style: z.enum(["brief", "balanced", "detailed"]), avatar: z.string().optional(), fit: z.enum(FIT_KEYS as [Fit, ...Fit[]]).optional() })).min(1).max(6),
 });
+const FactsSchema = z.object({ facts: z.array(z.string()) });
 const PersonaSchema = z.object({ tagline: z.string(), persona: z.string() });
 const BotSchema = z.object({ name: z.string(), tagline: z.string(), persona: z.string(), style: z.enum(["brief", "balanced", "detailed"]), avatar: z.string().optional(), fit: z.enum(FIT_KEYS as [Fit, ...Fit[]]).optional() });
 
@@ -104,6 +106,11 @@ export function geminiLLM(): LLM {
       const b = await json(MAIN(), ThinkingLevel.LOW, prompt, BotSchema, 2000, signal);
       if (!b) throw Object.assign(new Error("No bot"), { code: "refused" });
       return b;
+    },
+    async facts(prompt, signal) {
+      const f = await json(MAIN(), ThinkingLevel.LOW, prompt, FactsSchema, 6000, signal);
+      if (!f) throw Object.assign(new Error("No facts"), { code: "refused" });
+      return f.facts.map((x) => x.trim().slice(0, 200)).filter(Boolean).slice(0, 40);
     },
     async writePersona(prompt, signal) {
       const p = await json(MAIN(), ThinkingLevel.LOW, prompt, PersonaSchema, 2000, signal);

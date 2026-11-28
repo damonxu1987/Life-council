@@ -114,3 +114,23 @@ drop policy if exists "own docs" on public.council_docs;
 create policy "own docs" on public.council_docs for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 drop policy if exists "own decisions" on public.decisions;
 create policy "own decisions" on public.decisions for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+-- Discussion style per council (migration memory_and_styles).
+alter table public.councils add column if not exists style text not null default 'open'
+  check (style in ('open','challenge','support','brainstorm','socratic','quick','plan'));
+
+-- Memory: facts about the user every bot knows (typed in, or imported from another AI's memory).
+-- council_id null = all councils; set = only that council.
+create table if not exists public.memories (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  council_id uuid references public.councils on delete cascade,
+  content text not null check (char_length(content) between 1 and 500),
+  created_at timestamptz not null default now()
+);
+create index if not exists memories_user_idx on public.memories (user_id);
+create index if not exists memories_council_idx on public.memories (council_id);
+alter table public.memories enable row level security;
+drop policy if exists "own memories" on public.memories;
+create policy "own memories" on public.memories for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));

@@ -388,3 +388,26 @@ select.pill{appearance:none;padding-right:28px;background:url("data:image/svg+xm
 .sidefind{width:calc(100% - 16px);margin:2px 8px 6px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px}
 .rowitem.inc .item::after{content:"";width:6px;height:6px;border-radius:3px;background:var(--acc);flex:none;margin-left:2px}
 .seeall{background:none;border:0;color:var(--acc);font-size:13px;padding:6px 12px;cursor:pointer;text-align:left}
+/* Memory, discussion style, WhatsApp */
+.segs{display:flex;gap:4px;padding:3px;border-radius:12px;background:var(--you);margin:4px 0 14px}
+.segs button{flex:1;border:0;background:none;padding:8px 6px;border-radius:9px;font-size:14px;color:var(--mut);cursor:pointer}
+.segs button.on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.memlist{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:45vh;overflow:auto}
+.memlist li{display:flex;align-items:center;gap:8px;padding:8px 6px 8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:14px;line-height:1.4}
+.memlist li>span{flex:1}
+.memlist.pick label{display:flex;gap:10px;align-items:flex-start;cursor:pointer;flex:1}
+.memlist.pick input{margin-top:3px}
+.promptbox{padding:10px 12px;border-radius:12px;background:var(--you);font-size:13.5px;line-height:1.45;user-select:all}
+.stylelist{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 4px}
+.stylecard{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);cursor:pointer}
+.stylecard b{display:block;font-size:14.5px}.stylecard small{display:block;font-size:12.5px;color:var(--mut);line-height:1.35}
+.stylecard.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.semo{font-size:22px;line-height:1}
+@media (max-width:560px){.stylelist{grid-template-columns:1fr}}
+.recrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn.wabtn{background:#1f9d55;border-color:#1f9d55;color:#fff;display:inline-flex;align-items:center;gap:6px}
+.btn.wabtn svg.i{width:18px;height:18px}
+.ib.small.wa{color:#1f9d55}
+.instbtn .cnt{margin-left:auto;font-size:12px;color:var(--mut)}
+.msub{margin-left:auto;padding-left:10px;font-size:12px;color:var(--mut)}
+.recrow{margin-top:12px}.recrow .recbtn{margin-top:0}
