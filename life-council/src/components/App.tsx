@@ -350,10 +350,6 @@ export default function App({ email, limit }: { email: string; limit: number }) 
               {!council.direct && <ModePicker council={council} members={members} disabled={busy} onPick={(m) => { saveCouncilMode(m); setMenu(false); }} />}
               {!council.direct && <button type="button" onClick={() => { setMenu(false); setSheet({ kind: "advisors" }); }}><Icon d={IC.people} />Advisors &amp; AI models</button>}
               <button type="button" onClick={() => { setMenu(false); setStyleOpen(true); }}><Icon d={IC.style} />Discussion style<small className="msub">{(DISCUSSION_STYLES.find((x) => x.id === council.style) || DISCUSSION_STYLES[0]).label}</small></button>
-              <button type="button" disabled={busy} onClick={() => { setMenu(false); talk("more"); }}><Icon d={IC.chat} />Keep talking</button>
-              <button type="button" disabled={busy} onClick={() => { setMenu(false); talk("summarize"); }}><Icon d={IC.sum} />Summarize</button>
-              {!council.direct && <button type="button" disabled={busy} onClick={() => { setMenu(false); talk("ask"); }}><Icon d={IC.ask} />Ask me questions</button>}
-              <button type="button" disabled={!!uploading} onClick={() => { setMenu(false); fileRef.current?.click(); }}><Icon d={IC.clip} />Attach a document</button>
               <button type="button" onClick={() => { setMenu(false); council.direct && members[0] ? setSheet({ kind: "bot", bot: members[0] }) : setSheet({ kind: "council", council }); }}><Icon d={IC.edit} />{council.direct ? "Edit bot" : "Edit council"}</button>
               <button type="button" className="danger" disabled={busy} onClick={() => { setMenu(false); askDeleteCouncils([council.id]); }}><Icon d={IC.trash} />Delete {council.direct ? "chat" : "council"}</button>
             </Popover>
