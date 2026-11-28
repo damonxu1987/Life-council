@@ -1,6 +1,7 @@
 import { supabaseServer } from "@/lib/supabase/server";
 import { geminiLLM, errorCode } from "@/lib/llm";
 import { runTurn } from "@/lib/council";
+import { listOpenRouterModels, openRouterEnabled } from "@/lib/openrouter";
 import { isAllowed, dailyLimit } from "@/lib/access";
 import type { Bot, ChatEvent, Council, Msg } from "@/lib/types";
 
@@ -17,20 +18,32 @@ export async function POST(req: Request) {
   if (!process.env.GEMINI_API_KEY) return bad("server_key", "The app's AI key isn't set up yet. Tell the app owner.", 500);
 
   const body = await req.json().catch(() => null) as { councilId?: string; action?: string; text?: string; who?: string } | null;
-  const action = body?.action === "more" || body?.action === "summarize" ? body.action : "send";
+  const action = (["more", "summarize", "review", "ask", "debate"] as const).find((a) => a === body?.action) ?? "send";
   if (!body?.councilId) return bad("bad_request", "Missing council.", 400);
 
-  // Row-level security limits every query below to this user's own rows.
-  const { data: council } = await supabase.from("councils").select("*").eq("id", body.councilId).maybeSingle<Council>();
+  // Row-level security limits every query below to this user's own rows. Independent reads run in parallel.
+  const t0 = Date.now();
+  const since = new Date(Date.now() - 864e5).toISOString();
+  const [{ data: council }, { data: recent }, { count }, { data: prof }, { data: docs }, { data: past }, { data: mems }] = await Promise.all([
+    supabase.from("councils").select("*").eq("id", body.councilId).maybeSingle<Council>(),
+    supabase.from("messages").select("*").eq("council_id", body.councilId).order("id", { ascending: false }).limit(60),
+    supabase.from("usage").select("id", { count: "exact", head: true }).gte("created_at", since),
+    supabase.from("profiles").select("about, region").maybeSingle<{ about: string; region: string }>(),
+    supabase.from("council_docs").select("name, content").eq("council_id", body.councilId).order("created_at"),
+    supabase.from("decisions").select("decision, reason, outcome, rating").order("created_at", { ascending: false }).limit(5),
+    supabase.from("memories").select("content").or(`council_id.is.null,council_id.eq.${body.councilId}`).order("created_at").limit(60),
+  ]);
   if (!council) return bad("not_found", "That council doesn't exist any more.", 404);
   const { data: botRows } = council.member_ids.length ? await supabase.from("bots").select("*").in("id", council.member_ids) : { data: [] as Bot[] };
   const bots = Object.fromEntries((botRows as Bot[] || []).map((b) => [b.id, b]));
-  const { data: recent } = await supabase.from("messages").select("*").eq("council_id", council.id).order("id", { ascending: false }).limit(60);
+  // Only models on the owner's approved list may be used, whatever a bot row says.
+  let allowed = new Set<string>();
+  if (openRouterEnabled() && (botRows as Bot[] || []).some((b) => b.model)) {
+    allowed = new Set((await listOpenRouterModels().catch(() => [])).map((m) => m.id));
+  }
   const history = ((recent as Msg[]) || []).reverse();
-
-  const since = new Date(Date.now() - 864e5).toISOString();
-  const { count } = await supabase.from("usage").select("id", { count: "exact", head: true }).gte("created_at", since);
   let used = count ?? 0;
+  const loadMs = Date.now() - t0;
   const limit = dailyLimit();
 
   const ctl = new AbortController();
@@ -42,7 +55,7 @@ export async function POST(req: Request) {
       const emit = (e: ChatEvent) => { try { controller.enqueue(enc.encode(JSON.stringify(e) + "\n")); } catch { /* client went away */ } };
       try {
         await runTurn({
-          action, text: body.text, who: body.who, council, bots, history, llm: geminiLLM(), signal: ctl.signal, emit,
+          action, about: prof?.about, region: prof?.region, docs: (docs as { name: string; content: string }[]) || [], past: (past as { decision: string; reason: string; outcome: string; rating: number | null }[]) || [], memories: ((mems as { content: string }[]) || []).map((m) => m.content), allowModel: (id) => allowed.has(id), log: (line) => console.log(`[timing] action=${action} load_ms=${loadMs} ${line}`), text: body.text, who: body.who, council, bots, history, llm: geminiLLM(), signal: ctl.signal, emit,
           save: async (m) => {
             const { data, error } = await supabase.from("messages").insert({ ...m, council_id: council.id }).select().single<Msg>();
             if (error || !data) throw new Error("save failed: " + error?.message);

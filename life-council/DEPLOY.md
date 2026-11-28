@@ -8,7 +8,7 @@ About 20 minutes. You need three free accounts: **Supabase** (sign-in and databa
 3. Open **Project Settings → API** and copy two values:
    - **Project URL** → `NEXT_PUBLIC_SUPABASE_URL`
    - **anon public** key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-4. Optional, for "Continue with Google": go to **Authentication → Providers → Google** and follow Supabase's steps.
+4. Optional, for "Continue with Google": see **Google sign-in** at the end of this guide.
 
 ## 2. Google Gemini: the AI key
 1. Go to https://aistudio.google.com/apikey and create an API key → `GEMINI_API_KEY`.
@@ -28,7 +28,6 @@ About 20 minutes. You need three free accounts: **Supabase** (sign-in and databa
 | `ALLOWED_EMAILS` | e.g. `me@x.com,friend@y.com`, or leave empty to let anyone sign in |
 | `DAILY_REPLY_LIMIT` | e.g. `150` replies per person per day |
 | `NEXT_PUBLIC_GOOGLE_AUTH` | `1` only if you enabled Google in step 1.4 |
-| `ANDROID_CERT_SHA256` | optional, only for the Android app (step 6) |
 
 4. Press **Deploy**. You'll get a link like `https://life-council-xxxx.vercel.app`.
 
@@ -46,20 +45,41 @@ Send people the link. They sign in with their email, get their own private bots 
 - **Models:** `GEMINI_MODEL` (default `gemini-3.8-flash`) answers Balanced and Deep bots (at low and high thinking) and writes summaries. `GEMINI_MODEL_FAST` (defaults to the same) answers Fast bots and runs the quick safety check. If replies fail with "The AI model setting is wrong", pick a model name from https://ai.google.dev/gemini-api/docs/models and update `GEMINI_MODEL`.
 - **Run it on your own computer:** `cp .env.example .env.local`, fill it in, add `http://localhost:3000/auth/callback` to Supabase's redirect URLs, then `npm install && npm run dev`.
 
-## 6. Android app (optional)
-The Android app opens your Vercel site full screen. It uses Chrome underneath, so sign-in and accounts work the same as on the web. You need steps 1–4 done first.
+## Google sign-in
+1. **Google Cloud:** go to https://console.cloud.google.com and create (or pick) a project.
+   - **APIs & Services → OAuth consent screen** (Google Auth Platform → Branding): choose app name "Life Council", your support email, then **Audience → External**. While the app is in "Testing", only test users you add can sign in. Click **Publish app** to let anyone with a Google account in.
+   - **Data access / Scopes:** keep the defaults (`openid`, `email`, `profile`).
+   - **Clients → Create client → Web application**:
+     - Authorized JavaScript origins: `https://life-council.vercel.app`
+     - Authorized redirect URIs: `https://wjfbwgfzycacvxbnwfpj.supabase.co/auth/v1/callback`
+   - Copy the **Client ID** and **Client secret**.
+2. **Supabase:** go to **Authentication → Sign In / Providers → Google**, turn it on, paste the Client ID and Client secret, and save.
+3. **Supabase → Authentication → URL Configuration:** Site URL `https://life-council.vercel.app`, Redirect URLs `https://life-council.vercel.app/auth/callback`.
+4. **Vercel:** `NEXT_PUBLIC_GOOGLE_AUTH=1`, then redeploy, because `NEXT_PUBLIC_` values are built into the page.
+
+## Optional: let bots use other AI models (OpenRouter)
+Bots use Gemini by default. With OpenRouter, each bot can use a different model (Claude, GPT, Grok, DeepSeek, Llama and more) under one key and one bill.
+1. Sign up at https://openrouter.ai, add credits, and create a key at https://openrouter.ai/keys. Set a credit limit on the key.
+2. Recommended: in OpenRouter **Settings → Privacy**, allow only providers that don't train on or store prompts.
+3. In Vercel → Settings → Environment Variables, add `OPENROUTER_API_KEY`. Recommended: add `OPENROUTER_MODELS` with the exact model ids friends may pick, comma-separated (copy them from https://openrouter.ai/models). Without it, the app offers the newest few models per vendor that cost at most `OPENROUTER_MAX_PRICE` USD per 1M output tokens (default 20).
+4. Redeploy. Each bot's editor then has an **AI model** list. The server ignores any model not on the approved list.
+
+### Auto-matched models
+When bots are generated (AI draft, ready-made pack, or Fill in with AI), each bot gets the model family that suits its behaviour, with exactly one bot per council on Gemini. Each family uses a cost-efficient model (newest under `OPENROUTER_AUTO_MAX_PRICE`, default $6 per 1M output tokens), never a flagship or reasoning model. Every choice can be changed in the dropdown. The key may be named `OPENROUTER_API_KEY` (preferred) or `Openrouterapi`.
+
+## Optional: Android app (APK / Google Play)
+`android/` holds a real Android app, a Trusted Web Activity. It opens the live site full screen in Chrome, so sign-in, Google login and accounts work the same as on the web, and every web update reaches the app with no new release.
+GitHub builds it with `.github/workflows/life-council-android.yml`, because Android tools can't be downloaded in Claude's cloud sessions.
 
 1. **Make a signing key once** (on any computer with Java), and keep the file and passwords safe. Losing them means you can't update the app on Google Play:
    `keytool -genkeypair -v -keystore release.jks -alias lifecouncil -keyalg RSA -keysize 2048 -validity 10000`
-2. In GitHub, go to **Settings → Secrets and variables → Actions**:
-   - Under **Variables**, add `LIFE_COUNCIL_URL` = your Vercel link, e.g. `https://life-council-xxxx.vercel.app`.
-   - Under **Secrets**, add `ANDROID_KEYSTORE_BASE64` (the output of `base64 -w0 release.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`lifecouncil`) and `ANDROID_KEY_PASSWORD`.
+2. In GitHub, go to **Settings → Secrets and variables → Actions → Secrets** and add `ANDROID_KEYSTORE_BASE64` (the output of `base64 -w0 release.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`lifecouncil`) and `ANDROID_KEY_PASSWORD`.
+   The site defaults to `https://life-council.vercel.app`. For another site, add the repository variable `LIFE_COUNCIL_URL`.
 3. Go to **Actions → Life Council Android app → Run workflow**. When it finishes, download `life-council-android` from the run. It contains:
    - an `.apk` file, which you can install on a phone directly. Allow "install unknown apps" for your browser or Files app.
    - an `.aab` file, which you upload to the Google Play Console to publish.
-4. The run's summary shows a line `ANDROID_CERT_SHA256=...`. Add it to Vercel as an environment variable and redeploy.
-   Until you do, the app shows a small browser bar at the top. Afterwards it runs full screen and sign-in email links open in the app.
-   If you publish on Google Play with Play App Signing, also add Play's fingerprint (Play Console → **Test and release → App integrity**), separated by a comma.
+4. The run's summary shows `ANDROID_CERT_SHA256=...`. Add it to Vercel as an environment variable and redeploy. It is served at `/.well-known/assetlinks.json`.
+   Until you do, the app shows a small browser bar at the top. Afterwards it runs full screen and sign-in links open in the app.
+   If you publish with Play App Signing, also add Play's fingerprint (Play Console → **Test and release → App integrity**), separated by a comma.
 
 Without the signing secrets, the workflow builds a debug `.apk` for testing. Its fingerprint changes on every run, so it always shows the browser bar.
-People can also install the website straight from Chrome with **⋮ → Add to Home screen**.

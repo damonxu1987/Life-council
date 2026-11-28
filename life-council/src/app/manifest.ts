@@ -1,21 +1,24 @@
 import type { MetadataRoute } from "next";
 
-// Web app manifest. Lets people install Life Council from the browser, and the Android app reads its colours and icons.
+// Makes Life Council installable as an app (home screen, dock, Start menu).
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Life Council",
     short_name: "Life Council",
-    description: "Your own council of AI advisor bots.",
+    description: "Your own council of AI advisor bots for life's decisions.",
+    id: "/",
     start_url: "/",
     scope: "/",
     display: "standalone",
-    orientation: "portrait",
+    orientation: "any",
     background_color: "#faf9f6",
-    theme_color: "#c9643f",
+    theme_color: "#faf9f6",
+    categories: ["lifestyle", "productivity"],
     icons: [
-      { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
+    shortcuts: [{ name: "New council", url: "/?new=1", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] }],
   };
 }

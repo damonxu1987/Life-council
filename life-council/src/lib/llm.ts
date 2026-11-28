@@ -1,13 +1,19 @@
-// The only module that talks to the AI provider (Google Gemini). The key stays on the server.
+// The only module the app calls for AI. Gemini by default; a bot with an OpenRouter model goes through openrouter.ts. Keys stay on the server.
 import { ApiError, GoogleGenAI, ThinkingLevel, type GenerateContentConfig } from "@google/genai";
 import { z } from "zod/v4";
-import type { Summary, Tier } from "./types";
+import type { CouncilDraft, Summary, Tier } from "./types";
+import { OpenRouterError, openRouterStream } from "./openrouter";
+import { FIT_KEYS, type Fit } from "./fit";
 
-export interface StreamArgs { system: string; prompt: string; tier: Tier; maxTokens: number; signal: AbortSignal; onText: (delta: string) => void }
+export interface StreamArgs { system: string; prompt: string; tier: Tier; maxTokens: number; signal: AbortSignal; onText: (delta: string) => void; model?: string }
 export interface LLM {
   stream(a: StreamArgs): Promise<{ text: string; refused: boolean }>;
   pick(prompt: string, signal: AbortSignal): Promise<{ crisis: boolean; speakers: string[] }>;
   summarize(prompt: string, signal: AbortSignal): Promise<Summary>;
+  draftCouncil(prompt: string, signal: AbortSignal): Promise<CouncilDraft>;
+  writePersona(prompt: string, signal: AbortSignal): Promise<{ tagline: string; persona: string }>;
+  facts?(prompt: string, signal: AbortSignal): Promise<string[]>;
+  draftBot(prompt: string, signal: AbortSignal): Promise<{ name: string; tagline: string; persona: string; style: "brief" | "balanced" | "detailed"; avatar?: string; fit?: Fit }>;
 }
 
 // GEMINI_MODEL answers Balanced and Deep bots and writes summaries.
@@ -15,9 +21,9 @@ export interface LLM {
 const MAIN = () => process.env.GEMINI_MODEL || "gemini-3.8-flash";
 const FAST = () => process.env.GEMINI_MODEL_FAST || MAIN();
 const route = (tier: Tier) =>
-  tier === "quick" ? { model: FAST(), level: ThinkingLevel.MINIMAL }
+  tier === "quick" ? { model: FAST(), level: ThinkingLevel.LOW }
   : tier === "complex" ? { model: MAIN(), level: ThinkingLevel.HIGH }
-  : { model: MAIN(), level: ThinkingLevel.LOW };
+  : { model: MAIN(), level: ThinkingLevel.LOW }; // LOW: live timings with MINIMAL were slow (suspected rejection then fallback to default thinking); the fallback now logs a warning
 
 const BLOCKED = new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"]);
 
@@ -28,11 +34,20 @@ const SummarySchema = z.object({
   nextSteps: z.array(z.string()), disclaimer: z.string(),
 });
 
+const DraftSchema = z.object({
+  name: z.string(), purpose: z.string(),
+  bots: z.array(z.object({ name: z.string(), tagline: z.string(), persona: z.string(), style: z.enum(["brief", "balanced", "detailed"]), avatar: z.string().optional(), fit: z.enum(FIT_KEYS as [Fit, ...Fit[]]).optional() })).min(1).max(6),
+});
+const FactsSchema = z.object({ facts: z.array(z.string()) });
+const PersonaSchema = z.object({ tagline: z.string(), persona: z.string() });
+const BotSchema = z.object({ name: z.string(), tagline: z.string(), persona: z.string(), style: z.enum(["brief", "balanced", "detailed"]), avatar: z.string().optional(), fit: z.enum(FIT_KEYS as [Fit, ...Fit[]]).optional() });
+
 // Some models don't accept every thinking level. If the request is rejected for that, retry once without it.
 async function withThinkingFallback<T>(cfg: GenerateContentConfig, run: (c: GenerateContentConfig) => Promise<T>): Promise<T> {
   try { return await run(cfg); }
   catch (e) {
     if (e instanceof ApiError && e.status === 400 && cfg.thinkingConfig && /thinking/i.test(e.message)) {
+      console.warn(`[timing] thinking level ${cfg.thinkingConfig.thinkingLevel} rejected by the model; retrying without it (slower): ${e.message.slice(0, 120)}`);
       const { thinkingConfig: _drop, ...rest } = cfg; return run(rest);
     }
     throw e;
@@ -53,7 +68,16 @@ export function geminiLLM(): LLM {
   }
 
   return {
-    async stream({ system, prompt, tier, maxTokens, signal, onText }) {
+    async stream({ system, prompt, tier, maxTokens, signal, onText, model: chosen }) {
+      if (chosen) {
+        let wrote = false;
+        try { return await openRouterStream({ model: chosen, system, prompt, maxTokens, signal, onText: (d) => { wrote = true; onText(d); } }); }
+        catch (e) {
+          // If the chosen model is unavailable (bad id, no credits, outage), answer with Gemini instead of failing the turn.
+          if (!(e instanceof OpenRouterError) || wrote || signal.aborted) throw e;
+          console.warn(`[openrouter] ${chosen} failed (${e.status}: ${e.message.slice(0, 160)}); answering with Gemini instead`);
+        }
+      }
       const { model, level } = route(tier);
       const cfg: GenerateContentConfig = { abortSignal: signal, systemInstruction: system, maxOutputTokens: maxTokens, thinkingConfig: { thinkingLevel: level } };
       let text = ""; let refused = false;
@@ -66,14 +90,46 @@ export function geminiLLM(): LLM {
       return { text: text.trim(), refused: refused && !text.trim() };
     },
     async pick(prompt, signal) {
-      return (await json(FAST(), ThinkingLevel.MINIMAL, prompt, PickSchema, 1024, signal)) ?? { crisis: false, speakers: [] };
+      return (await json(FAST(), ThinkingLevel.LOW, prompt, PickSchema, 300, signal)) ?? { crisis: false, speakers: [] };
     },
     async summarize(prompt, signal) {
       const s = await json(MAIN(), ThinkingLevel.HIGH, prompt, SummarySchema, 16000, signal);
       if (!s) throw Object.assign(new Error("No summary"), { code: "refused" });
       return s;
     },
+    async draftCouncil(prompt, signal) {
+      const d = await json(MAIN(), ThinkingLevel.MEDIUM, prompt, DraftSchema, 8000, signal);
+      if (!d) throw Object.assign(new Error("No draft"), { code: "refused" });
+      return d;
+    },
+    async draftBot(prompt, signal) {
+      const b = await json(MAIN(), ThinkingLevel.LOW, prompt, BotSchema, 2000, signal);
+      if (!b) throw Object.assign(new Error("No bot"), { code: "refused" });
+      return b;
+    },
+    async facts(prompt, signal) {
+      const f = await json(MAIN(), ThinkingLevel.LOW, prompt, FactsSchema, 6000, signal);
+      if (!f) throw Object.assign(new Error("No facts"), { code: "refused" });
+      return f.facts.map((x) => x.trim().slice(0, 200)).filter(Boolean).slice(0, 40);
+    },
+    async writePersona(prompt, signal) {
+      const p = await json(MAIN(), ThinkingLevel.LOW, prompt, PersonaSchema, 2000, signal);
+      if (!p) throw Object.assign(new Error("No persona"), { code: "refused" });
+      return p;
+    },
   };
+}
+
+// Reads a PDF or image the user attached and returns its text (or a faithful description) for the bots.
+export async function extractDocument(base64: string, mimeType: string, name: string, signal: AbortSignal): Promise<string> {
+  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, ...(process.env.GEMINI_BASE_URL ? { httpOptions: { baseUrl: process.env.GEMINI_BASE_URL } } : {}) });
+  const r = await ai.models.generateContent({
+    model: MAIN(),
+    contents: [{ role: "user", parts: [{ inlineData: { mimeType, data: base64 } }, { text: `This is a document the user named "${name}". Transcribe all of its text faithfully, keeping numbers, dates, amounts and headings. If it is a photo or screenshot without much text, describe what it shows in detail. Output plain text only, no commentary.` }] }],
+    config: { abortSignal: signal, maxOutputTokens: 16000, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
+  });
+  if (r.promptFeedback?.blockReason) throw Object.assign(new Error("blocked"), { code: "refused" });
+  return (r.text || "").trim();
 }
 
 // Maps SDK errors to short codes the browser understands.
@@ -81,6 +137,13 @@ export function errorCode(e: unknown): { code: string; message: string } {
   const name = (e as { name?: string })?.name;
   if (name === "AbortError" || (e as { code?: string })?.code === "cancelled") return { code: "cancelled", message: "Stopped." };
   if ((e as { code?: string })?.code === "refused") return { code: "refused", message: "The AI declined to write this one." };
+  if (e instanceof OpenRouterError) {
+    if (e.status === 401 || e.status === 403) return { code: "server_key", message: "The app's OpenRouter key is missing or invalid. Tell the app owner." };
+    if (e.status === 402) return { code: "credits", message: "The app's OpenRouter credits have run out. Tell the app owner, or switch this bot back to the default model." };
+    if (e.status === 429) return { code: "busy", message: "That AI model is busy right now. Try again in a minute, or pick another model for this bot." };
+    if (e.status === 404 || (e.status === 400 && /model/i.test(e.message))) return { code: "model", message: "This bot's AI model isn't available any more. Edit the bot and pick another model." };
+    return { code: "upstream", message: "The AI service had a problem. Try again." };
+  }
   if (e instanceof ApiError) {
     if (e.status === 401 || e.status === 403 || /api key/i.test(e.message)) return { code: "server_key", message: "The app's AI key is missing or invalid. Tell the app owner." };
     if (e.status === 429) return { code: "busy", message: "The AI service is busy or out of quota right now. Try again in a minute." };
