@@ -1,0 +1,71 @@
+name: Life Council Android app
+
+# Builds the Android app. Set the repository variable LIFE_COUNCIL_URL (Settings → Secrets and variables → Actions →
+# Variables) to your deployed site, e.g. https://life-council-xxxx.vercel.app, or type it when running by hand.
+# Optional signing secrets (all four): ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "Deployed site URL (https://...). Leave empty to use the LIFE_COUNCIL_URL variable."
+        required: false
+  push:
+    paths:
+      - "life-council/android/**"
+      - ".github/workflows/life-council-android.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: life-council/android
+    env:
+      APP_URL: ${{ inputs.app_url || vars.LIFE_COUNCIL_URL || 'https://life-council.vercel.app' }}
+      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Restore signing key
+        if: env.HAS_KEY == 'true'
+        run: echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Build
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ env.HAS_KEY == 'true' && format('{0}/release.jks', runner.temp) || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "Building for $APP_URL"
+          if [ "$HAS_KEY" = "true" ]; then
+            gradle --no-daemon -PappUrl="$APP_URL" -PversionCode="${{ github.run_number }}" assembleRelease bundleRelease
+          else
+            gradle --no-daemon -PappUrl="$APP_URL" -PversionCode="${{ github.run_number }}" assembleDebug
+          fi
+
+      - name: Show the signing fingerprint (put it in ANDROID_CERT_SHA256 on Vercel)
+        run: |
+          APK=$(find app/build/outputs/apk -name '*.apk' | head -1)
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          FP=$("$APKSIGNER" verify --print-certs "$APK" | grep -m1 'SHA-256 digest' | awk '{print $NF}' | sed 's/../&:/g;s/:$//' | tr a-f A-F)
+          echo "ANDROID_CERT_SHA256=$FP"
+          echo "### Signing fingerprint" >> "$GITHUB_STEP_SUMMARY"
+          echo "Set \`ANDROID_CERT_SHA256=$FP\` on Vercel so the app opens without a browser bar." >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: life-council-android
+          path: |
+            life-council/android/app/build/outputs/apk/**/*.apk
+            life-council/android/app/build/outputs/bundle/**/*.aab

@@ -32,7 +32,10 @@ Read `docs/ARCHITECTURE.md` and `docs/DEBATE_PROTOCOL.md` for background.
 - `src/app/api/chat/route.ts`: checks auth, the invite list and the daily limit, loads data under RLS, and streams NDJSON events (`msg`, `start`, `delta`, `end`, `error`).
 - `src/components/App.tsx`: the whole client UI. It does CRUD through supabase-js; RLS keeps every row private to its owner.
 - `supabase/schema.sql`: tables `bots`, `councils`, `messages` and `usage`. Usage rows are insert/select only, so the daily limit can't be reset by the user.
-- `src/middleware.ts`: refreshes the session and redirects signed-out users to `/login`.
+- `src/middleware.ts`: refreshes the session and redirects signed-out users to `/login`. The manifest, icons and `/.well-known/assetlinks.json` are excluded, so they stay public.
+- `src/app/manifest.ts` and `public/icon-*.png`: the web app manifest (installable PWA).
+- `android/`: the Android app, a Trusted Web Activity (androidbrowserhelper) that opens the deployed site in Chrome full screen. The site comes from Gradle property `appUrl`. `.github/workflows/life-council-android.yml` (repo root) builds the APK/AAB, because the Android SDK can't be downloaded in cloud sessions.
+  `/.well-known/assetlinks.json` is rewritten to `src/app/api/assetlinks/route.ts`, which reads `ANDROID_CERT_SHA256` (and optional `ANDROID_PACKAGE`). Steps are in DEPLOY.md §6.
 
 ## Stack
 - TypeScript, Node 20+, npm. Next.js 15 App Router. `@google/genai`, `@supabase/ssr`, `zod`. Vitest for unit tests.

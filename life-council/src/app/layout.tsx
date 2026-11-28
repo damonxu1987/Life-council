@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = { title: "Life Council", description: "Your own council of AI advisor bots." };
-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#c9643f" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
