@@ -318,10 +318,12 @@ export default function App({ email, limit }: { email: string; limit: number }) 
           {botsOpen && bots.length > 6 && <button type="button" className="seeall" onClick={openGallery}>Manage all bots</button>}
         </div>
         <div className="foot">
-          <button type="button" className="instbtn" onClick={openJournal}><Icon d={IC.book} />Decision journal{dueCount > 0 && <span className="badge">{dueCount}</span>}</button>
+          <div className="foottiles">
+          <button type="button" className="instbtn" onClick={openJournal}><Icon d={IC.book} />Journal{dueCount > 0 && <span className="badge">{dueCount}</span>}</button>
           <button type="button" className="instbtn" onClick={() => { setDrawer(false); setMemOpen(true); }}><Icon d={IC.brain} />Memory{memCount ? <small className="cnt">{memCount}</small> : null}</button>
           <button type="button" className="instbtn" onClick={() => { setDrawer(false); setAboutOpen(true); }}><svg className="i" viewBox="0 0 24 24" aria-hidden><path d="M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0" /></svg>About me</button>
-          <button type="button" className="instbtn" onClick={() => { setDrawer(false); setInviteOpen(true); }}><Icon d={IC.share} />Share app &amp; install link</button>
+          <button type="button" className="instbtn" onClick={() => { setDrawer(false); setInviteOpen(true); }}><Icon d={IC.share} />Share app</button>
+          </div>
           <InstallButton />
           <div className="acct"><span title={email}>{email}</span><form action="/auth/signout" method="post"><button>Sign out</button></form></div>
           {used !== null && <div className="left2">{Math.max(0, limit - used)} of {limit} replies left today</div>}
@@ -380,10 +382,17 @@ export default function App({ email, limit }: { email: string; limit: number }) 
             </div>
           ) : !items.length && !live ? (
             <div className="hello">
-              <span className="stk">{members.map((b) => <button key={b.id} type="button" className="avbtn" title={`Edit ${b.name}`} onClick={() => setSheet({ kind: "bot", bot: b })}><Av b={b} /></button>)}</span>
+              {council.direct && <span className="stk">{members.map((b) => <button key={b.id} type="button" className="avbtn" title={`Edit ${b.name}`} onClick={() => setSheet({ kind: "bot", bot: b })}><Av b={b} lg /></button>)}</span>}
               <h1>{council.direct ? `Talk with ${members[0]?.name ?? "your bot"}` : "What's on your mind?"}</h1>
-              <p>{council.purpose || (members.length ? (council.direct ? members[0].tagline : members.map((b) => b.name).join(", ") + " are listening.") : "This council has no bots yet. Use Edit to add some.")}</p>
-              <div className="chips">{STARTERS.map((s) => <button key={s} type="button" className="pill" onClick={() => { setText(s); box.current?.focus(); }}>{s}</button>)}</div>
+              <p>{council.purpose || (members.length ? (council.direct ? members[0].tagline : "Your advisors are listening.") : "This council has no bots yet. Use Edit to add some.")}</p>
+              {council.direct ? null : (
+                <div className="advcards">{members.map((b) => (
+                  <button key={b.id} type="button" className="advcard" title={`Edit ${b.name}`} onClick={() => setSheet({ kind: "bot", bot: b })}>
+                    <Av b={b} /><b>{b.name}</b><small>{b.tagline}</small><span className="mtag">{b.model ? modelShort(b.model) : "Gemini"}</span>
+                  </button>))}
+                  <button type="button" className="advcard add" onClick={() => setSheet({ kind: "advisors" })}><span className="plusbig">+</span><b>Manage</b><small>Add, remove, AI models</small></button>
+                </div>)}
+              <div className="chips">{STARTERS.slice(0, council.direct ? 3 : 2).map((s) => <button key={s} type="button" className="pill" onClick={() => { setText(s); box.current?.focus(); }}>{s}</button>)}</div>
             </div>
           ) : null}
           {council && items.map((m) => <MsgView key={"id" in m && m.id ? m.id : "key" in m ? "k" + m.key : Math.random()} m={m} botMap={botMap} onBot={(b) => setSheet({ kind: "bot", bot: b })} onRecord={(s) => setRecordFor({ question: [...items].reverse().find((x) => x.role === "user")?.content.replace(/^Debate: /, "") || council.name, options: (s.options || []).map((o) => o.title) })} onShare={(s) => shareWhatsApp(summaryShareText(council.name, [...items].reverse().find((x) => x.role === "user")?.content.replace(/^Debate: /, "") || "", s))} onPrivate={council.direct ? undefined : (b, q) => openDirect(b, `About what you said in "${council.name}": "${q.length > 220 ? q.slice(0, 220) + "…" : q}"\n\n`)} />)}
@@ -391,15 +400,25 @@ export default function App({ email, limit }: { email: string; limit: number }) 
         </div></div>
         {council && (
           <div className="dock">
+            {!busy && !plus && !menu && !text && items.length > 0 && ["bot", "host", "summary"].includes(items[items.length - 1].role) && (
+              <div className="qchips" aria-label="Next steps">
+                {!council.direct && <button type="button" onClick={() => talk("more")}><Icon d={IC.chat} />Keep talking</button>}
+                {items[items.length - 1].role !== "summary" && <button type="button" onClick={() => talk("summarize")}><Icon d={IC.sum} />Summarize</button>}
+                {!council.direct && <button type="button" onClick={() => setDebateOpen(true)}><Icon d={IC.debate} />Debate it</button>}
+                {council.direct && <button type="button" onClick={() => talk("more")}><Icon d={IC.chat} />Go on</button>}
+              </div>
+            )}
             {plus && (
               <Popover onClose={() => setPlus(false)} className="pop plus-pop">
                 {!council.direct && <ModePicker council={council} members={members} disabled={busy} onPick={(m) => { saveCouncilMode(m); setPlus(false); }} />}
-                <button type="button" disabled={busy} onClick={() => { setPlus(false); talk("more"); }}><Icon d={IC.chat} /><span>Keep talking<small>The bots react to each other</small></span></button>
-                <button type="button" disabled={busy} onClick={() => { setPlus(false); talk("summarize"); }}><Icon d={IC.sum} /><span>Summarize<small>Agreements, options and next steps</small></span></button>
-                {!council.direct && <button type="button" disabled={busy} onClick={() => { setPlus(false); setDebateOpen(true); }}><Icon d={IC.debate} /><span>Debate mode<small>3 rounds: positions, clash, final vote</small></span></button>}
-                <button type="button" disabled={!!uploading} onClick={() => { setPlus(false); fileRef.current?.click(); }}><Icon d={IC.clip} /><span>Attach a document<small>PDF, photo or text: an offer letter, budget, contract</small></span></button>
-                {!council.direct && <button type="button" disabled={busy} onClick={() => { setPlus(false); talk("ask"); }}><Icon d={IC.ask} /><span>Ask me questions<small>The Moderator asks what you haven&apos;t considered</small></span></button>}
-                {!council.direct && <button type="button" disabled={busy} onClick={() => { setPlus(false); talk("review"); }}><Icon d={IC.review} /><span>Review round<small>Each bot critiques the others, then a summary</small></span></button>}
+                <div className="tiles">
+                  <button type="button" disabled={busy} onClick={() => { setPlus(false); talk("more"); }}><Icon d={IC.chat} /><b>Keep talking</b><small>Bots react to each other</small></button>
+                  <button type="button" disabled={busy} onClick={() => { setPlus(false); talk("summarize"); }}><Icon d={IC.sum} /><b>Summarize</b><small>Options and next steps</small></button>
+                  {!council.direct && <button type="button" disabled={busy} onClick={() => { setPlus(false); setDebateOpen(true); }}><Icon d={IC.debate} /><b>Debate mode</b><small>Positions, clash, vote</small></button>}
+                  {!council.direct && <button type="button" disabled={busy} onClick={() => { setPlus(false); talk("review"); }}><Icon d={IC.review} /><b>Review round</b><small>They critique each other</small></button>}
+                  {!council.direct && <button type="button" disabled={busy} onClick={() => { setPlus(false); talk("ask"); }}><Icon d={IC.ask} /><b>Ask me questions</b><small>What you haven&apos;t considered</small></button>}
+                  <button type="button" disabled={!!uploading} onClick={() => { setPlus(false); fileRef.current?.click(); }}><Icon d={IC.clip} /><b>Attach a document</b><small>PDF, photo or text</small></button>
+                </div>
               </Popover>
             )}
             <input ref={fileRef} type="file" hidden accept=".pdf,.txt,.md,.csv,image/png,image/jpeg,image/webp,image/heic" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) attach(f); }} />
@@ -481,15 +500,24 @@ function modeLabel(mode: string, botMap: Record<string, Bot>) {
 }
 
 function ModePicker({ council, members, disabled, onPick }: { council: Council; members: Bot[]; disabled: boolean; onPick: (m: string) => void }) {
-  const opts: [string, string, string][] = [["auto", "Best fit", "Every bot with something useful to add answers"], ["all", "Everyone", `All ${members.length} bots answer`], ...members.map((b) => [b.id, `Only ${b.name}`, b.tagline] as [string, string, string])];
+  const mode = council.mode || "auto";
+  const one = members.find((b) => b.id === mode);
+  const hint = mode === "all" ? `All ${members.length} advisors answer` : one ? `Only ${one.name} answers` : "Every advisor with something useful to add answers";
   return (
     <div className="modes" role="radiogroup" aria-label="Who replies">
       <div className="mtitle">Who replies</div>
-      {opts.map(([v, l, d]) => (
-        <button key={v} type="button" role="radio" aria-checked={(council.mode || "auto") === v} disabled={disabled} onClick={() => onPick(v)}>
-          <span className="radio" /><span>{l}{d && <small>{d}</small>}</span>
-        </button>
-      ))}
+      <div className="mseg">
+        {([["auto", "Best fit"], ["all", "Everyone"]] as const).map(([v, l]) => (
+          <button key={v} type="button" role="radio" aria-checked={mode === v} className={mode === v ? "on" : ""} disabled={disabled} onClick={() => onPick(v)}>{l}</button>
+        ))}
+      </div>
+      {members.length > 1 && <div className="onlyrow" aria-label="Only one advisor">
+        {members.map((b) => (
+          <button key={b.id} type="button" role="radio" aria-checked={mode === b.id} className={"onlychip" + (mode === b.id ? " on" : "")} title={`Only ${b.name}: ${b.tagline}`} disabled={disabled} onClick={() => onPick(b.id)}>
+            <Av b={b} sm /><span>{b.name.split(" ")[0]}</span>
+          </button>))}
+      </div>}
+      <small className="mhint">{hint}</small>
     </div>
   );
 }
