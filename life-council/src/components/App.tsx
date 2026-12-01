@@ -97,6 +97,8 @@ export default function App({ email, limit }: { email: string; limit: number }) 
     return () => { window.removeEventListener("popstate", onPop); window.removeEventListener("pointerdown", arm, true); };
   }, []);
   const ctl = useRef<AbortController | null>(null);
+  // A message typed while the Moderator is still writing: the Moderator is stopped and this is sent right after.
+  const pending = useRef<string | null>(null);
   const conv = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const keyN = useRef(0);
@@ -176,15 +178,25 @@ export default function App({ email, limit }: { email: string; limit: number }) 
         }
       }
     } catch (e) {
-      if ((e as Error)?.name === "AbortError") pushInfo("Stopped."); else pushErr("Connection lost.", "Check your internet and try again.");
+      if ((e as Error)?.name === "AbortError") {
+        // Cut off for a new message: keep what the Moderator wrote so far on screen (the server saves it too).
+        const c = cur as { host?: boolean; text: string } | null;
+        if (pending.current && c?.host && c.text.trim()) { const kept: Msg = { role: "host", bot_name: MODERATOR.name, content: c.text.trim() + " …" }; setItems((x) => [...x, kept]); }
+        else if (!pending.current) pushInfo("Stopped.");
+      } else pushErr("Connection lost.", "Check your internet and try again.");
     } finally {
       setLive(null); setBusy(false); ctl.current = null; refreshUsage();
+      const next = pending.current; if (next) { pending.current = null; setTimeout(() => talk("send", next), 0); }
       setCouncils((cs) => [...cs].map((c) => c.id === council.id ? { ...c, last_message_at: new Date().toISOString() } : c).sort((a, b) => (b.last_message_at || "").localeCompare(a.last_message_at || "")));
     }
   }
+  // While the advisors are writing, the button is Stop. Once only the Moderator is left, the person can type and
+  // send: the Moderator is cut off (what it wrote so far is kept) and the new message goes out.
+  const hostOnly = busy && !!live?.host;
   function send() {
-    if (busy) { ctl.current?.abort(); return; }
-    const t = text.trim(); if (!t || !council) return;
+    const t = text.trim();
+    if (busy) { if (hostOnly && t) { pending.current = t; setText(""); } ctl.current?.abort(); return; }
+    if (!t || !council) return;
     if (!members.length) { pushErr("This council has no bots.", "Use Edit (top right) to seat some bots first."); return; }
     setText(""); talk("send", t);
   }
@@ -392,6 +404,7 @@ export default function App({ email, limit }: { email: string; limit: number }) 
             </div>
           ) : null}
           {council && items.map((m) => <MsgView key={"id" in m && m.id ? m.id : "key" in m ? "k" + m.key : Math.random()} m={m} botMap={botMap} onBot={(b) => setSheet({ kind: "bot", bot: b })} onRecord={(s) => setRecordFor({ question: [...items].reverse().find((x) => x.role === "user")?.content.replace(/^Debate: /, "") || council.name, options: (s.options || []).map((o) => o.title) })} onShare={(s) => shareWhatsApp(summaryShareText(council.name, [...items].reverse().find((x) => x.role === "user")?.content.replace(/^Debate: /, "") || "", s))} onPrivate={council.direct ? undefined : (b, q) => openDirect(b, `About what you said in "${council.name}": "${q.length > 220 ? q.slice(0, 220) + "…" : q}"\n\n`)} />)}
+          {busy && !live && <div className="bot"><div className="tx wait">Thinking</div></div>}
           {live && <div className={"bot" + (live.host ? " host" : "")}><div className="hd"><Av b={live} /><span className="nm">{live.name}</span>{live.host && <span className="htag">asks you</span>}</div><div className={"tx" + (live.text ? "" : " wait")}>{live.text || "Thinking"}</div></div>}
         </div></div>
         {council && (
@@ -427,8 +440,8 @@ export default function App({ email, limit }: { email: string; limit: number }) 
             <div className="composer">
               <button type="button" className="cbtn" aria-label="Actions" aria-expanded={plus} onClick={() => setPlus((p) => !p)}><Icon d={IC.plus} /></button>
               <textarea ref={box} rows={1} maxLength={4000} value={text} placeholder={listening ? "Listening…" : council.direct ? `Message ${members[0]?.name ?? ""}` : "Message your council"} aria-label="Message"
-                onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.innerWidth > 800) { e.preventDefault(); if (!busy) send(); } }} />
-              {busy ? (
+                onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.innerWidth > 800) { e.preventDefault(); if (!busy || hostOnly) send(); } }} />
+              {busy && !(hostOnly && text.trim()) ? (
                 <button type="button" className="cbtn go" aria-label="Stop" onClick={send}><svg className="i" viewBox="0 0 24 24" aria-hidden><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" /></svg></button>
               ) : text.trim() || !speech ? (
                 <button type="button" className="cbtn go" aria-label="Send" disabled={!text.trim()} onClick={send}><Icon d={IC.up} /></button>

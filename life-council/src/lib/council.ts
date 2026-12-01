@@ -145,9 +145,6 @@ async function botTurn(b: Bot, task: string, i: TurnInput, members: Bot[], gate?
   } finally { i.signal.removeEventListener("abort", onAbort); }
 }
 
-// Several bots answer at the same time (much faster than one after another). Their replies are still shown
-// and saved strictly in order: bot k's events are held until bot k-1 has finished. A bot that is already
-// running (the speculative first bot) can be passed as `pre`.
 // Starts a bot's reply before we know it may speak (while the safety/speaker check runs). Its text is held back.
 // go(lane) lets it through, writing via that lane; go() discards it. Call go exactly once (later calls do nothing).
 interface HeadStart { run: Promise<Msg | undefined>; go: (lane?: TurnInput) => void }
@@ -160,22 +157,37 @@ function headStart(b: Bot, task: string, i: TurnInput, members: Bot[]): HeadStar
   return { run, go: (l) => { if (l) lane = l; release(!!l); } };
 }
 
+// Several bots answer at the same time (much faster than one after another). One bot at a time is shown live:
+// whichever starts writing first, then the next one that has text ready, and so on. The others' events are held
+// until it's their turn, and each reply is saved when it's shown, so the stored order matches what the person saw.
+// Bots that are already running (head starts from the safety check) are passed in `pre`.
 async function together(bots: Bot[], task: (b: Bot) => string, i: TurnInput, members: Bot[], pre?: Map<string, HeadStart>): Promise<(Msg | undefined)[]> {
   if (!bots.length) return [];
-  let head = 0;
   const held: ChatEvent[][] = bots.map(() => []);
-  const done = bots.map(() => false);
-  const advance = () => {
-    while (head < bots.length && done[head]) { head++; if (head < bots.length) { for (const e of held[head]) i.emit(e); held[head] = []; } }
+  const finished = bots.map(() => false);
+  const queued = bots.map(() => false);
+  const queue: number[] = []; // bots with something to show, in the order they got it
+  const turn: (() => void)[] = []; const myTurn = bots.map((_, k) => new Promise<void>((r) => { turn[k] = r; }));
+  let head = -1;
+  const promote = () => {
+    while (head === -1 && queue.length) {
+      const k = queue.shift()!; head = k;
+      for (const e of held[k]) i.emit(e); held[k] = []; turn[k]();
+      if (finished[k]) head = -1;
+    }
   };
+  const ready = (k: number) => { if (!queued[k]) { queued[k] = true; queue.push(k); promote(); } };
   const runs: Promise<Msg | undefined>[] = [];
   bots.forEach((b, k) => {
-    const prev = k > 0 ? runs[k - 1].then(() => {}, () => {}) : Promise.resolve();
-    const lane: TurnInput = { ...i, emit: (e) => { if (k === head) i.emit(e); else held[k].push(e); }, save: async (m) => { await prev; return i.save(m); } };
+    const lane: TurnInput = {
+      ...i,
+      emit: (e) => { if (k === head) i.emit(e); else { held[k].push(e); if (e.t !== "start") ready(k); } },
+      save: async (m) => { ready(k); await myTurn[k]; return i.save(m); },
+    };
     const hs = pre?.get(b.id);
     const run = hs ? (hs.go(lane), hs.run) : botTurn(b, task(b), lane, members);
     runs.push(run);
-    run.then(() => {}, () => {}).finally(() => { done[k] = true; advance(); });
+    run.then(() => {}, () => {}).finally(() => { finished[k] = true; ready(k); if (head === k) { head = -1; promote(); } });
   });
   const res = await Promise.allSettled(runs);
   const failed = res.filter((x): x is PromiseRejectedResult => x.status === "rejected");

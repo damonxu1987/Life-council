@@ -33,7 +33,17 @@ function run(extra: Partial<TurnInput> & { llm: LLM }) {
 }
 
 describe("send", () => {
-  it("everyone answers at once, shown and saved strictly in order", async () => {
+  it("a slow first bot doesn't hold up the others: whoever writes first is shown first", async () => {
+    const f = fakeLLM(); const orig = f.llm.stream;
+    f.llm.stream = async (a) => { if (a.system.startsWith("You are Pragmatist")) await new Promise((x) => setTimeout(x, 30)); return orig(a); };
+    const r = run({ llm: f.llm }); await r.p;
+    const shown = r.events.filter((e) => e.t === "start").map((e) => (e as { name: string }).name);
+    expect(shown.at(-1)).toBe("Pragmatist"); expect(shown).toHaveLength(3);
+    expect(r.saved.slice(1).map((m) => m.bot_name)).toEqual(shown); // saved in the order shown
+    const ev = r.events.filter((e) => e.t === "start" || e.t === "end").map((e) => e.t);
+    expect(ev).toEqual(["start", "end", "start", "end", "start", "end"]); // one reply at a time, never interleaved
+  });
+  it("everyone answers at once, shown and saved in order when equally fast", async () => {
     const f = fakeLLM(); const r = run({ llm: f.llm }); await r.p;
     expect(r.saved.map((m) => m.role)).toEqual(["user", "bot", "bot", "bot"]);
     expect(r.saved.slice(1).map((m) => m.bot_name)).toEqual(["Pragmatist", "Optimist", "Skeptic"]);
