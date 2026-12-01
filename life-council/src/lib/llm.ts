@@ -20,8 +20,11 @@ export interface LLM {
 // GEMINI_MODEL_FAST answers Fast bots and runs the quick safety/speaker check.
 const MAIN = () => process.env.GEMINI_MODEL || "gemini-3.8-flash";
 const FAST = () => process.env.GEMINI_MODEL_FAST || MAIN();
+// Fast only: every bot reply uses the fast model at low thinking, whatever tier the bot was saved with (old bots
+// may still say Balanced or Deep). Set GEMINI_ALLOW_SLOW=1 to bring the three tiers back.
 const route = (tier: Tier) =>
-  tier === "quick" ? { model: FAST(), level: ThinkingLevel.LOW }
+  process.env.GEMINI_ALLOW_SLOW !== "1" ? { model: FAST(), level: ThinkingLevel.LOW }
+  : tier === "quick" ? { model: FAST(), level: ThinkingLevel.LOW }
   : tier === "complex" ? { model: MAIN(), level: ThinkingLevel.HIGH }
   : { model: MAIN(), level: ThinkingLevel.LOW }; // LOW: live timings with MINIMAL were slow (suspected rejection then fallback to default thinking); the fallback now logs a warning
 

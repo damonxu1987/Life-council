@@ -34,7 +34,13 @@ const llm = async () => (await import("@/lib/llm")).geminiLLM();
 const sig = () => new AbortController().signal;
 
 describe("gemini llm", () => {
-  it("streams text with system instruction, model and thinking level by tier", async () => {
+  it("fast only by default: every tier uses the fast model at low thinking", async () => {
+    mode = "ok"; seen.length = 0; delete process.env.GEMINI_ALLOW_SLOW;
+    for (const tier of ["quick", "default", "complex"] as const) await (await llm()).stream({ system: "S", prompt: "P", tier, maxTokens: 50, signal: sig(), onText: () => {} });
+    for (const s of seen) { expect(s.url).toContain("models/fast-model:"); expect(s.body.generationConfig.thinkingConfig.thinkingLevel).toBe("LOW"); }
+  });
+  it("streams text with system instruction, model and thinking level by tier (GEMINI_ALLOW_SLOW=1)", async () => {
+    process.env.GEMINI_ALLOW_SLOW = "1";
     mode = "ok"; seen.length = 0; const deltas: string[] = [];
     const r = await (await llm()).stream({ system: "SYS", prompt: "P", tier: "complex", maxTokens: 100, signal: sig(), onText: (d) => deltas.push(d) });
     expect(r).toEqual({ text: "Hello from Gemini.", refused: false }); expect(deltas.length).toBe(3);
@@ -43,6 +49,7 @@ describe("gemini llm", () => {
     expect(s.body.generationConfig.maxOutputTokens).toBe(100);
   });
   it("fast tier uses the fast model with low thinking", async () => {
+    process.env.GEMINI_ALLOW_SLOW = "1";
     mode = "ok"; seen.length = 0;
     await (await llm()).stream({ system: "S", prompt: "P", tier: "quick", maxTokens: 50, signal: sig(), onText: () => {} });
     expect(seen[0].url).toContain("models/fast-model:"); expect(seen[0].body.generationConfig.thinkingConfig.thinkingLevel).toBe("LOW");

@@ -929,7 +929,7 @@ function BotEditor({ sb, bot, draft, count, onClose, onSaved, onDeleted, onChat,
       <div className="f"><span className="lab">Colour</span><div className="sw">{COLORS.map((c) => <button key={c} type="button" style={{ background: c }} aria-label={"Colour " + c} aria-pressed={c === f.color} onClick={() => setF({ ...f, color: c })} />)}</div></div>
       <div className="f two">
         <div><label htmlFor="bs">Reply length</label><select id="bs" value={f.style} onChange={set("style")}><option value="brief">Brief</option><option value="balanced">Balanced</option><option value="detailed">Detailed</option></select></div>
-        <div><label htmlFor="bm">Thinking</label><select id="bm" value={f.tier} onChange={set("tier")} disabled={!!f.model}><option value="quick">Fast</option><option value="default">Balanced</option><option value="complex">Deep (slower)</option></select>{f.model && <div className="hint">Set by the chosen model.</div>}</div>
+        <div><label htmlFor="bm">Thinking</label><select id="bm" value="quick" onChange={set("tier")} disabled={!!f.model}><option value="quick">Fast</option></select>{f.model && <div className="hint">Set by the chosen model.</div>}</div>
       </div>
       <div className="f"><label htmlFor="bmodel">AI model</label>
         <select id="bmodel" value={f.model} onChange={(e) => { set("model")(e); setFitNote(""); }} disabled={!models}>

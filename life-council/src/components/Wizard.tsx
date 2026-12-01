@@ -131,7 +131,7 @@ export default function Wizard({ sb, bots, onCreated, onManual, onStarter }: {
             <textarea value={d.persona} maxLength={2000} rows={4} placeholder="Personality: how they think, talk and push back" aria-label="Personality" onChange={(e) => upd(d.key, { persona: e.target.value })} />
             <div className="bc-row">
               <select value={d.style} aria-label="Reply length" onChange={(e) => upd(d.key, { style: e.target.value as Style })}><option value="brief">Brief replies</option><option value="balanced">Balanced replies</option><option value="detailed">Detailed replies</option></select>
-              <select value={d.tier} aria-label="Thinking" onChange={(e) => upd(d.key, { tier: e.target.value as Tier })}><option value="quick">Fast thinking</option><option value="default">Balanced thinking</option><option value="complex">Deep thinking</option></select>
+              <select value="quick" aria-label="Thinking" onChange={(e) => upd(d.key, { tier: e.target.value as Tier })}><option value="quick">Fast thinking</option></select>
               {models?.enabled && models.models.length > 0 && (
                 <select value={modelOf(d)} aria-label="AI model" onChange={(e) => upd(d.key, { model: e.target.value })}>
                   <option value="">Gemini (default)</option>
