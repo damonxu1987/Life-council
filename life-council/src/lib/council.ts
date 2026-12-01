@@ -130,11 +130,12 @@ async function botTurn(b: Bot, task: string, i: TurnInput, members: Bot[], gate?
       prompt: `CONVERSATION SO FAR (oldest first):\n${transcript(i.history) || "(empty)"}\n\n${task}`,
       onText: (d) => { if (!first) first = Date.now(); partial += d; if (open) i.emit({ t: "delta", text: d }); else buf += d; },
     });
+    const gen = Date.now() - t0;
     if (gated) await gated;
     if (blocked) return;
     const content = r.refused ? "(I'd rather not answer that one.)" : r.text || "(No reply)";
     const saved = await i.save({ role: "bot", bot_id: b.id, bot_name: b.name, content });
-    i.history.push(saved); i.emit({ t: "end", msg: saved });
+    i.history.push(saved); i.emit({ t: "end", msg: saved, ms: { first: first ? first - t0 : -1, total: gen } });
     i.log?.(`bot=${b.tier} first_token_ms=${first ? first - t0 : -1} total_ms=${Date.now() - t0}${gate ? " speculative" : ""}`);
     return saved;
   } catch (e) {

@@ -9,7 +9,8 @@ export type ChatEvent =
   | { t: "msg"; msg: Msg }
   | { t: "start"; botId: string; name: string }
   | { t: "delta"; text: string }
-  | { t: "end"; msg: Msg }
+  // ms: how long this bot's model took (to its first word, and in total), before any waiting to be shown in order.
+  | { t: "end"; msg: Msg; ms?: { first: number; total: number } }
   | { t: "error"; code: string; message: string };
 export interface BotDraft { name: string; tagline: string; persona: string; style: Style; avatar?: string; fit?: import("./fit").Fit }
 export interface CouncilDraft { name: string; purpose: string; bots: BotDraft[] }

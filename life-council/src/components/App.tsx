@@ -20,6 +20,8 @@ const TEMPLATES: Omit<Bot, "id" | "tier">[] = [
 ];
 const STARTERS = ["Should I move to a new city for a job?", "How do I tell a friend I'm hurt without ruining things?", "I want to change careers at 35. Where do I start?"];
 
+// How long each reply's model took (this session only), shown under the reply so slow advisors are easy to spot.
+const timings = new Map<number, { first: number; total: number }>();
 type Item = Msg | { role: "error"; head: string; content: string; key: number } | { role: "info"; content: string; key: number };
 type Sheet = null | { kind: "bot"; bot?: Bot; draft?: Partial<Bot>; then?: (id: string) => void } | { kind: "council"; council?: Council; preselect?: string[] } | { kind: "advisors" };
 
@@ -175,7 +177,7 @@ export default function App({ email, limit }: { email: string; limit: number }) 
           if (e.t === "msg") setItems((x) => [...x, e.msg]);
           else if (e.t === "start") { const hb = e.botId === MODERATOR.id; cur = { name: e.name, color: hb ? MODERATOR.color : botMap[e.botId]?.color || "#888", avatar: hb ? MODERATOR.avatar : botMap[e.botId]?.avatar, host: hb, text: "" }; setLive(cur); }
           else if (e.t === "delta" && cur) { const c0 = cur as { name: string; color: string; avatar?: string; host?: boolean; text: string }; cur = { ...c0, text: c0.text + e.text }; setLive(cur); }
-          else if (e.t === "end") { cur = null; setLive(null); setItems((x) => [...x, e.msg]); }
+          else if (e.t === "end") { cur = null; setLive(null); if (e.ms && e.msg.id) timings.set(e.msg.id, e.ms); setItems((x) => [...x, e.msg]); }
           else if (e.t === "error") pushErr(e.code === "limit" ? "Daily limit reached." : e.code === "no_bots" || e.code === "empty" ? "Not yet." : "Couldn't get a reply.", e.message);
         }
       }
@@ -597,12 +599,13 @@ function MsgView({ m, botMap, onBot, onPrivate, onRecord, onShare }: { m: Item; 
       <div className="acts"><CopyBtn text={[s.summary, ...(s.options || []).map((o) => `- ${o.title}: for ${o.pros.join("; ")}; against ${o.cons.join("; ")}`), ...(s.nextSteps || []).map((x) => `- ${x}`)].join("\n")} /></div>
     </div>); }
   const real = m.bot_id ? botMap[m.bot_id] : undefined;
+  const tm = m.id ? timings.get(m.id) : undefined;
   const b = real || { name: m.bot_name || "Former bot", color: "#888" };
   return (
     <div className="bot">
       <div className="hd">{real ? <button type="button" className="avbtn nmbtn" onClick={() => onBot(real)} title={`Edit ${b.name}`}><Av b={b} /><span className="nm">{b.name}</span></button> : <><Av b={b} /><span className="nm">{b.name}</span></>}{real?.model && <span className="mtag">{modelShort(real.model)}</span>}</div>
       <div className="tx">{m.content}</div>
-      <div className="acts"><CopyBtn text={m.content} /><SpeakBtn text={m.content} voiceKey={m.bot_id || m.bot_name || ""} />{real && onPrivate && <button type="button" className="ib small" title={`Ask ${b.name} privately`} aria-label={`Ask ${b.name} privately`} onClick={() => onPrivate(real, m.content)}><Icon d={IC.reply} /></button>}</div>
+      <div className="acts"><CopyBtn text={m.content} /><SpeakBtn text={m.content} voiceKey={m.bot_id || m.bot_name || ""} />{real && onPrivate && <button type="button" className="ib small" title={`Ask ${b.name} privately`} aria-label={`Ask ${b.name} privately`} onClick={() => onPrivate(real, m.content)}><Icon d={IC.reply} /></button>}{tm && <small className="tm" title="How long this model took">{tm.first >= 0 ? `first word ${(tm.first / 1000).toFixed(1)}s · ` : ""}done {(tm.total / 1000).toFixed(1)}s</small>}</div>
     </div>
   );
 }
