@@ -39,7 +39,7 @@ export async function POST(req: Request) {
   // Only models on the owner's approved list may be used, whatever a bot row says.
   let allowed = new Set<string>();
   if (openRouterEnabled() && (botRows as Bot[] || []).some((b) => b.model)) {
-    allowed = new Set((await listOpenRouterModels().catch(() => [])).map((m) => m.id));
+    allowed = new Set((await listOpenRouterModels({ anyModel: true }).catch(() => [])).map((m) => m.id));
   }
   const history = ((recent as Msg[]) || []).reverse();
   let used = count ?? 0;

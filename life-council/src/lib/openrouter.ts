@@ -40,12 +40,20 @@ type RawModel = { id: string; name?: string; created?: number; pricing?: { promp
 
 // The models friends may pick. The owner controls this with OPENROUTER_MODELS (exact ids, comma-separated)
 // or, if unset, OPENROUTER_MAX_PRICE (USD per 1M output tokens, default 20) with the newest few per vendor.
-export async function listOpenRouterModels(): Promise<ORModel[]> {
+// Only fast models are offered when picking a bot's model (set OPENROUTER_FAST_ONLY=0 to offer everything): the small,
+// quick tier of each company (Gemini Flash / Flash-Lite, Claude Haiku, GPT mini, Grok fast, Mistral small, DeepSeek chat),
+// never reasoning or "thinking" variants. Bots already on another model keep working: the chat route passes anyModel.
+export const FAST = /(flash|haiku|mini|lite|fast|instant|small|turbo|deepseek-chat)/i;
+const SLOW = /(thinking|reason|-r\d|\bo1|\bo3|\bo4|pro\b|opus|nano|preview|exp\b|code|codex|oss|vl\b|online|image)/i;
+export const isFast = (id: string) => FAST.test(id.split("/")[1] || "") && !SLOW.test(id.split("/")[1] || "");
+
+export async function listOpenRouterModels(opts: { anyModel?: boolean } = {}): Promise<ORModel[]> {
   if (!openRouterEnabled()) return [];
   const res = await fetch(`${BASE()}/models`, { next: { revalidate: 3600 } } as RequestInit);
   if (!res.ok) throw new OpenRouterError(res.status, "Couldn't load the OpenRouter model list.");
   const raw = ((await res.json()) as { data?: RawModel[] }).data || [];
-  const all = raw.map((m) => ({ m, vendor: vendorOf(m.id) })).filter((x) => x.vendor && !SKIP.test(x.m.id)).map(({ m, vendor }) => ({
+  const fastOnly = !opts.anyModel && process.env.OPENROUTER_FAST_ONLY !== "0" && !process.env.OPENROUTER_MODELS;
+  const all = raw.map((m) => ({ m, vendor: vendorOf(m.id) })).filter((x) => x.vendor && !SKIP.test(x.m.id) && (!fastOnly || isFast(x.m.id))).map(({ m, vendor }) => ({
     id: m.id, name: (m.name || m.id).replace(/^[^:]+:\s*/, ""), vendor: vendor!, created: m.created || 0,
     promptPerM: Number(m.pricing?.prompt || 0) * 1e6, completionPerM: Number(m.pricing?.completion || 0) * 1e6,
   }));

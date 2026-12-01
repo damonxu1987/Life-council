@@ -68,10 +68,15 @@ describe("openrouter", () => {
     expect(errorCode(e).code).toBe("credits");
   });
   it("model list: known vendors only, no embeddings, price cap applies", async () => {
-    process.env.OPENROUTER_MAX_PRICE = "20"; delete process.env.OPENROUTER_MODELS;
+    process.env.OPENROUTER_MAX_PRICE = "20"; delete process.env.OPENROUTER_MODELS; process.env.OPENROUTER_FAST_ONLY = "0";
     const { listOpenRouterModels } = await import("@/lib/openrouter"); const ms = await listOpenRouterModels();
     expect(ms.map((m) => m.id).sort()).toEqual(["anthropic/claude-x", "openai/gpt-y"]);
     expect(ms.find((m) => m.id === "anthropic/claude-x")).toMatchObject({ vendor: "Anthropic Claude", name: "Claude X", completionPerM: 15 });
+  });
+  it("fast filter: only quick, non-reasoning models are offered, but every model still works in chat", async () => {
+    const { isFast } = await import("@/lib/openrouter");
+    for (const id of ["google/gemini-3-flash", "google/gemini-2.5-flash-lite", "anthropic/claude-haiku-4.5", "openai/gpt-4.1-mini", "x-ai/grok-4-fast", "mistralai/mistral-small-3", "deepseek/deepseek-chat"]) expect(isFast(id), id).toBe(true);
+    for (const id of ["anthropic/claude-sonnet-4.5", "openai/gpt-5", "google/gemini-2.5-pro", "x-ai/grok-4", "deepseek/deepseek-r1", "openai/o3-mini", "google/gemini-2.5-flash-thinking", "openai/gpt-5-nano"]) expect(isFast(id), id).toBe(false);
   });
   it("model list: the owner's exact list wins", async () => {
     process.env.OPENROUTER_MODELS = "anthropic/claude-huge";
