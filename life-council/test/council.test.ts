@@ -209,6 +209,15 @@ describe("Singapore context and speed", () => {
   });
 });
 
+describe("reply history", () => {
+  it("bots read only the latest messages, summaries read more", async () => {
+    const history: Msg[] = Array.from({ length: 50 }, (_, k) => ({ id: k + 1, role: "user" as const, content: `old message ${k + 1}` }));
+    const f = fakeLLM(); const r = run({ llm: f.llm, history, who: "b" }); await r.p;
+    const p = f.calls.find((c) => c.system.startsWith("You are Optimist"))!.prompt;
+    expect(p).toContain("old message 50"); expect(p).not.toContain("old message 20"); expect(p).toContain("old message 32");
+  });
+});
+
 describe("Moderator", () => {
   it("asks the human questions after the bots reply", async () => {
     const f = fakeLLM(); const r = run({ llm: f.llm, council: council({ host: true }) }); await r.p;

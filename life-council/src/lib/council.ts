@@ -38,6 +38,9 @@ export function extraContext(docs?: { name: string; content: string }[], past?: 
   return out.join("\n\n");
 }
 
+// Advisors and the Moderator read only the latest messages (about 4 rounds): a shorter prompt starts replying sooner.
+// Summaries read more, and decisions, memories and documents are added separately, so older context isn't lost.
+export const REPLY_HISTORY = 20;
 export function transcript(history: Msg[], n = 40): string {
   return history.filter((m) => m.role !== "note").slice(-n).map((m) =>
     m.role === "user" ? `You (the human): ${m.content}`
@@ -127,7 +130,7 @@ async function botTurn(b: Bot, task: string, i: TurnInput, members: Bot[], gate?
     const r = await i.llm.stream({
       system: botSystem(b, i.council, members, i.about, i.region, extraContext(i.docs, i.past, i.memories)), tier: b.tier, maxTokens: MAXTOK[b.style] ?? 3000, signal: local.signal,
       model: b.model && i.allowModel?.(b.model) ? b.model : undefined,
-      prompt: `CONVERSATION SO FAR (oldest first):\n${transcript(i.history) || "(empty)"}\n\n${task}`,
+      prompt: `CONVERSATION SO FAR (oldest first):\n${transcript(i.history, REPLY_HISTORY) || "(empty)"}\n\n${task}`,
       onText: (d) => { if (!first) first = Date.now(); partial += d; if (open) i.emit({ t: "delta", text: d }); else buf += d; },
     });
     const gen = Date.now() - t0;
@@ -224,7 +227,7 @@ async function hostTurn(i: TurnInput, members: Bot[]): Promise<void> {
   try {
     const r = await i.llm.stream({
       system: hostSystem(i.council, members, i.about, i.region, extraContext(i.docs, i.past, i.memories)), tier: "default", maxTokens: 1500, signal: i.signal,
-      prompt: `CONVERSATION SO FAR (oldest first):\n${transcript(i.history) || "(empty)"}\n\nNow ask the human your questions.`,
+      prompt: `CONVERSATION SO FAR (oldest first):\n${transcript(i.history, REPLY_HISTORY) || "(empty)"}\n\nNow ask the human your questions.`,
       onText: (d) => { partial += d; i.emit({ t: "delta", text: d }); },
     });
     if (r.refused || !r.text) return;
