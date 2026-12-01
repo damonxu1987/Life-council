@@ -19,6 +19,7 @@ beforeAll(async () => {
         ] }));
         return;
       }
+      if (mode === "noreason" && req.url!.endsWith("/chat/completions") && JSON.parse(raw).reasoning?.enabled === false) { res.writeHead(400, { "content-type": "application/json" }); res.end(JSON.stringify({ error: { code: 400, message: "Reasoning is mandatory for this model" } })); return; }
       if (mode === "credits") { res.writeHead(402, { "content-type": "application/json" }); res.end(JSON.stringify({ error: { code: 402, message: "Insufficient credits" } })); return; }
       res.writeHead(200, { "content-type": "text/event-stream" });
       const chunks = mode === "filtered" ? [{ choices: [{ delta: {}, finish_reason: "content_filter" }] }] : ["Hi ", "from ", "Claude."].map((t) => ({ choices: [{ delta: { content: t } }] }));
@@ -47,6 +48,14 @@ describe("openrouter", () => {
     mode = "ok"; seen.length = 0; const { openRouterStream } = await import("@/lib/openrouter");
     await openRouterStream({ model: "anthropic/claude-x", system: "s", prompt: "p", maxTokens: 5000, signal: sig(), onText: () => {} });
     expect(seen.find((x) => x.url.endsWith("/chat/completions"))!.body.max_tokens).toBe(900);
+  });
+  it("asks reasoning models for no reasoning, steps down if rejected, and remembers what worked", async () => {
+    const { openRouterStream } = await import("@/lib/openrouter"); const call = (m: string) => openRouterStream({ model: m, system: "s", prompt: "p", maxTokens: 10, signal: sig(), onText: () => {} });
+    const bodies = () => seen.filter((x) => x.url.endsWith("/chat/completions")).map((x) => x.body.reasoning);
+    mode = "ok"; seen.length = 0; await call("x-ai/grok-a"); expect(bodies()).toEqual([{ enabled: false }]);
+    mode = "noreason"; seen.length = 0; await call("x-ai/grok-b"); expect(bodies()).toEqual([{ enabled: false }, { effort: "low", exclude: true }]);
+    seen.length = 0; await call("x-ai/grok-b"); expect(bodies()).toEqual([{ effort: "low", exclude: true }]); // remembered
+    mode = "ok"; seen.length = 0; await call("anthropic/claude-x"); expect(bodies()).toEqual([undefined]);
   });
   it("a content filter counts as a refusal", async () => {
     mode = "filtered"; const { openRouterStream } = await import("@/lib/openrouter");

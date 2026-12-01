@@ -70,23 +70,31 @@ export async function listOpenRouterModels(): Promise<ORModel[]> {
 const OR_MAX_TOKENS = 900;
 const lowEffort = (model: string) => /^(x-ai|openai|deepseek|qwen)\//.test(model);
 
+// Reasoning models (Grok especially) can take 5+ seconds before the first word even at "low" effort. Ask for no
+// reasoning first, then low effort, then nothing, stepping down only when the model rejects the setting (400 mentioning
+// reasoning). The first setting a model accepts is remembered so later replies don't repeat the failed attempts.
+type Reasoning = { enabled: false } | { effort: "low"; exclude: true } | undefined;
+const LADDER: Reasoning[] = [{ enabled: false }, { effort: "low", exclude: true }, undefined];
+const accepted = new Map<string, number>();
+
 export async function openRouterStream(a: { model: string; system: string; prompt: string; maxTokens: number; signal: AbortSignal; onText: (d: string) => void }) {
-  try { return await openRouterOnce(a, lowEffort(a.model)); }
-  catch (e) {
-    // A model that rejects the reasoning setting: retry once without it.
-    if (e instanceof OpenRouterError && e.status === 400 && lowEffort(a.model) && /reason/i.test(e.message)) return openRouterOnce(a, false);
-    throw e;
+  if (!lowEffort(a.model)) return openRouterOnce(a, undefined);
+  for (let k = accepted.get(a.model) ?? 0; ; k++) {
+    try { const r = await openRouterOnce(a, LADDER[k]); accepted.set(a.model, k); return r; }
+    catch (e) {
+      if (!(e instanceof OpenRouterError && e.status === 400 && /reason/i.test(e.message)) || k >= LADDER.length - 1) throw e;
+    }
   }
 }
 
-async function openRouterOnce(a: { model: string; system: string; prompt: string; maxTokens: number; signal: AbortSignal; onText: (d: string) => void }, low: boolean) {
+async function openRouterOnce(a: { model: string; system: string; prompt: string; maxTokens: number; signal: AbortSignal; onText: (d: string) => void }, reasoning: Reasoning) {
   const res = await fetch(`${BASE()}/chat/completions`, {
     method: "POST", signal: a.signal,
     headers: {
       Authorization: `Bearer ${key()}`, "Content-Type": "application/json",
       "HTTP-Referer": process.env.APP_URL || "https://life-council.vercel.app", "X-Title": "Life Council",
     },
-    body: JSON.stringify({ model: a.model, stream: true, max_tokens: Math.min(a.maxTokens, OR_MAX_TOKENS), ...(low ? { reasoning: { effort: "low", exclude: true } } : {}), messages: [{ role: "system", content: a.system }, { role: "user", content: a.prompt }] }),
+    body: JSON.stringify({ model: a.model, stream: true, max_tokens: Math.min(a.maxTokens, OR_MAX_TOKENS), ...(reasoning ? { reasoning } : {}), messages: [{ role: "system", content: a.system }, { role: "user", content: a.prompt }] }),
   });
   if (!res.ok || !res.body) {
     let msg = `OpenRouter error ${res.status}`;
