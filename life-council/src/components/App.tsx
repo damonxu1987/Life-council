@@ -108,9 +108,11 @@ export default function App({ email, limit }: { email: string; limit: number }) 
   const members = council ? council.member_ids.map((id) => botMap[id]).filter(Boolean) : [];
 
   // Sidebar "My bots": collapsible (remembered), searchable, members of the open council first and marked.
-  const [botsOpen, setBotsOpen] = useState(true);
+  const [botsOpen, setBotsOpen] = useState(false);
   const [botQ, setBotQ] = useState("");
-  useEffect(() => { if (localStorage.getItem("lc.botsOpen") === "0") setBotsOpen(false); }, []);
+  useEffect(() => { if (localStorage.getItem("lc.botsOpen") === "1") setBotsOpen(true); }, []); // hidden until the person opens the list
+  const [credit, setCredit] = useState<{ remaining: number | null; low: boolean } | null>(null);
+  useEffect(() => { fetch("/api/credits").then((r) => (r.ok ? r.json() : null)).then(setCredit).catch(() => {}); }, [active]);
   const toggleBots = () => setBotsOpen((o) => { localStorage.setItem("lc.botsOpen", o ? "0" : "1"); return !o; });
   const sideBots = useMemo(() => {
     const q = botQ.trim().toLowerCase();
@@ -337,6 +339,7 @@ export default function App({ email, limit }: { email: string; limit: number }) 
           <button type="button" className="instbtn" onClick={() => { setDrawer(false); setInviteOpen(true); }}><Icon d={IC.share} />Share app</button>
           </div>
           <InstallButton />
+          {credit?.remaining != null && <div className={"credit" + (credit.low ? " low" : "")} title="Remaining OpenRouter balance">OpenRouter credit: ${credit.remaining.toFixed(2)}{credit.low && " (low: top up)"}</div>}
           <div className="acct"><span title={email}>{email}</span><form action="/auth/signout" method="post"><button>Sign out</button></form></div>
           {used !== null && <div className="left2">{Math.max(0, limit - used)} of {limit} replies left today</div>}
           {note && <div className="errtxt">{note}</div>}

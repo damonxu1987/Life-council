@@ -43,6 +43,11 @@ describe("openrouter", () => {
     expect(call.auth).toBe("Bearer or-test"); expect(call.body.model).toBe("anthropic/claude-x"); expect(call.body.stream).toBe(true);
     expect(call.body.messages[0]).toEqual({ role: "system", content: "SYS" }); expect(call.body.max_tokens).toBe(99);
   });
+  it("caps the output reserved from OpenRouter so a low balance doesn't refuse the call", async () => {
+    mode = "ok"; seen.length = 0; const { openRouterStream } = await import("@/lib/openrouter");
+    await openRouterStream({ model: "anthropic/claude-x", system: "s", prompt: "p", maxTokens: 5000, signal: sig(), onText: () => {} });
+    expect(seen.find((x) => x.url.endsWith("/chat/completions"))!.body.max_tokens).toBe(900);
+  });
   it("a content filter counts as a refusal", async () => {
     mode = "filtered"; const { openRouterStream } = await import("@/lib/openrouter");
     const r = await openRouterStream({ model: "openai/gpt-y", system: "s", prompt: "p", maxTokens: 10, signal: sig(), onText: () => {} });

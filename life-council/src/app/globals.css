@@ -475,3 +475,5 @@ select.pill{appearance:none;padding-right:28px;background:url("data:image/svg+xm
 .advcard.add .plusbig{font-size:22px;line-height:1;color:var(--acc)}
 .advcard.add small{display:none}
 @media (min-width:700px){.advcards{grid-template-columns:repeat(3,1fr)}}
+
+.credit{margin:4px 8px;padding:6px 10px;border-radius:10px;font-size:13px;color:var(--mut);background:var(--card);border:1px solid var(--line)}.credit.low{color:var(--err);border-color:var(--err)}

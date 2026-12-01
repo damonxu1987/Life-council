@@ -12,6 +12,19 @@ const BASE = () => process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api
 const key = () => process.env.OPENROUTER_API_KEY || process.env.Openrouterapi || process.env.OPENROUTER_API || process.env.OPENROUTER_KEY || "";
 export const openRouterEnabled = () => !!key();
 
+// Remaining OpenRouter balance in USD, or null if it can't be read. /credits gives the account total; a key with its own
+// spending limit reports what is left of that limit on /key, which takes priority.
+export async function openRouterCredits(): Promise<{ remaining: number; low: boolean } | null> {
+  if (!openRouterEnabled()) return null;
+  const get = async (path: string) => { const r = await fetch(`${BASE()}${path}`, { headers: { Authorization: `Bearer ${key()}` }, cache: "no-store" }); return r.ok ? ((await r.json()) as { data?: Record<string, number | null> }).data : undefined; };
+  try {
+    const k = await get("/key");
+    let remaining = typeof k?.limit_remaining === "number" ? k.limit_remaining : null;
+    if (remaining === null) { const c = await get("/credits"); if (c && typeof c.total_credits === "number") remaining = c.total_credits - (Number(c.total_usage) || 0); }
+    return remaining === null ? null : { remaining, low: remaining < 1 };
+  } catch { return null; }
+}
+
 export interface ORModel { id: string; name: string; vendor: string; promptPerM: number; completionPerM: number; created: number }
 
 // Friendly vendor names, also used to label bots in the UI.
@@ -52,6 +65,9 @@ export async function listOpenRouterModels(): Promise<ORModel[]> {
 
 // Reasoning models (Grok, GPT, DeepSeek) can think for many seconds before the first word. Advice replies don't need
 // that, so ask for low effort. Claude and Gemini don't think unless asked, so they get nothing (asking would switch it on).
+// OpenRouter holds back the price of max_tokens up front and refuses the call (402) if the balance can't cover it, after
+// which the app re-asks Gemini and the reply takes twice as long. Replies are at most ~180 words, so cap the reservation.
+const OR_MAX_TOKENS = 900;
 const lowEffort = (model: string) => /^(x-ai|openai|deepseek|qwen)\//.test(model);
 
 export async function openRouterStream(a: { model: string; system: string; prompt: string; maxTokens: number; signal: AbortSignal; onText: (d: string) => void }) {
@@ -70,7 +86,7 @@ async function openRouterOnce(a: { model: string; system: string; prompt: string
       Authorization: `Bearer ${key()}`, "Content-Type": "application/json",
       "HTTP-Referer": process.env.APP_URL || "https://life-council.vercel.app", "X-Title": "Life Council",
     },
-    body: JSON.stringify({ model: a.model, stream: true, max_tokens: a.maxTokens, ...(low ? { reasoning: { effort: "low", exclude: true } } : {}), messages: [{ role: "system", content: a.system }, { role: "user", content: a.prompt }] }),
+    body: JSON.stringify({ model: a.model, stream: true, max_tokens: Math.min(a.maxTokens, OR_MAX_TOKENS), ...(low ? { reasoning: { effort: "low", exclude: true } } : {}), messages: [{ role: "system", content: a.system }, { role: "user", content: a.prompt }] }),
   });
   if (!res.ok || !res.body) {
     let msg = `OpenRouter error ${res.status}`;
