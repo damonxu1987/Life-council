@@ -3,7 +3,7 @@ import { byVendor, loadModels, priceLabel, type ModelsInfo } from "@/lib/models-
 import { FITS, modelForFit, presetPlan, PRESETS, replyCost, type Fit } from "@/lib/fit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import type { Bot, ChatEvent, Council, Decision, DiscussionStyle, Doc, Memory, Msg, Style, Tier, Vote } from "@/lib/types";
+import type { Bot, ChatEvent, Council, Decision, DiscussionStyle, Doc, Msg, Style, Tier, Vote } from "@/lib/types";
 import Wizard from "./Wizard";
 import InstallButton from "./Install";
 import { BIG_COUNCIL, defaultMode, DISCUSSION_STYLES, MODERATOR } from "@/lib/council";
@@ -59,8 +59,6 @@ export default function App({ email, limit }: { email: string; limit: number }) 
   const [recordFor, setRecordFor] = useState<null | { question: string; options: string[] }>(null);
   const [reviewing, setReviewing] = useState<Decision | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
-  const [memOpen, setMemOpen] = useState(false);
-  const [memCount, setMemCount] = useState<number | null>(null);
   const [styleOpen, setStyleOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [plus, setPlus] = useState(false);
@@ -76,7 +74,6 @@ export default function App({ email, limit }: { email: string; limit: number }) 
     if (recordFor) return setRecordFor(null);
     if (debateOpen) return setDebateOpen(false);
     if (aboutOpen) return setAboutOpen(false);
-    if (memOpen) return setMemOpen(false);
     if (styleOpen) return setStyleOpen(false);
     if (inviteOpen) return setInviteOpen(false);
     if (sheet) return setSheet(null);
@@ -133,7 +130,6 @@ export default function App({ email, limit }: { email: string; limit: number }) 
       setBots((b.data as Bot[]) || []); setCouncils((c.data as Council[]) || []); setLoaded(true);
       refreshUsage();
       sb.from("decisions").select("*").order("review_at").then(({ data }) => setDecisions((data as Decision[]) || []));
-      sb.from("memories").select("id", { count: "exact", head: true }).then(({ count }) => setMemCount(count ?? 0));
     })();
   }, [sb, refreshUsage]);
 
@@ -339,7 +335,6 @@ export default function App({ email, limit }: { email: string; limit: number }) 
         <div className="foot">
           <div className="foottiles">
           <button type="button" className="instbtn" onClick={openJournal}><Icon d={IC.book} />Journal{dueCount > 0 && <span className="badge">{dueCount}</span>}</button>
-          <button type="button" className="instbtn" onClick={() => { setDrawer(false); setMemOpen(true); }}><Icon d={IC.brain} />Memory{memCount ? <small className="cnt">{memCount}</small> : null}</button>
           <button type="button" className="instbtn" onClick={() => { setDrawer(false); setAboutOpen(true); }}><svg className="i" viewBox="0 0 24 24" aria-hidden><path d="M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0" /></svg>About me</button>
           <button type="button" className="instbtn" onClick={() => { setDrawer(false); setInviteOpen(true); }}><Icon d={IC.share} />Share app</button>
           </div>
@@ -477,7 +472,6 @@ export default function App({ email, limit }: { email: string; limit: number }) 
         onEditCouncil={() => setSheet({ kind: "council", council })}
         onNewBot={() => setSheet({ kind: "bot", then: (id) => addToCouncil(council.id, id) })} />}
       {inviteOpen && <InviteSheet onClose={() => setInviteOpen(false)} />}
-      {memOpen && <MemorySheet sb={sb} council={council} onClose={() => setMemOpen(false)} onCount={setMemCount} />}
       {styleOpen && council && <StyleSheet council={council} onClose={() => setStyleOpen(false)} onPick={(st) => { setStyleOpen(false); saveStyle(st); }} />}
       {aboutOpen && <AboutMe sb={sb} onClose={() => setAboutOpen(false)} />}
       {debateOpen && council && (
@@ -1082,103 +1076,6 @@ function AdvisorsSheet({ sb, council, members, bots, councils, onClose, onBots, 
   );
 }
 
-// ---------- Memory: facts every bot knows about you, typed in or imported from another AI ----------
-const IMPORT_PROMPT = "List everything you remember about me from our past conversations and your saved memory: personal details, family, work, where I live, money situation, health goals, plans, values, preferences and how I like answers. Write one fact per line as a plain bullet list. Leave out passwords, ID numbers and account details.";
-const AI_SOURCES = [
-  { id: "chatgpt", label: "ChatGPT", url: "https://chatgpt.com/", tip: "Or: Settings → Personalization → Manage memories, and copy them." },
-  { id: "claude", label: "Claude", url: "https://claude.ai/new", tip: "Works best in a chat inside the project you use most." },
-  { id: "gemini", label: "Gemini", url: "https://gemini.google.com/app", tip: "Or: Settings → Saved info, and copy it." },
-  { id: "other", label: "Other / notes", url: "", tip: "Paste any notes about yourself; the app splits them into facts." },
-];
-
-function MemorySheet({ sb, council, onClose, onCount }: { sb: SB; council: Council | null; onClose: () => void; onCount: (n: number) => void }) {
-  const [mems, setMems] = useState<Memory[] | null>(null);
-  const [text, setText] = useState(""); const [scope, setScope] = useState<"all" | "council">("all");
-  const [tab, setTab] = useState<"list" | "import">("list");
-  const [src, setSrc] = useState(AI_SOURCES[0].id); const [pasted, setPasted] = useState("");
-  const [found, setFound] = useState<{ fact: string; on: boolean }[] | null>(null);
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [copied, setCopied] = useState(false);
-  useEffect(() => { sb.from("memories").select("*").order("created_at").then(({ data }) => setMems((data as Memory[]) || [])); }, [sb]);
-  useEffect(() => { if (mems) onCount(mems.length); }, [mems, onCount]);
-  const shown = (mems || []).filter((m) => !m.council_id || m.council_id === council?.id);
-  const others = (mems || []).length - shown.length;
-
-  async function add(contents: string[], cid: string | null) {
-    const rows = contents.map((c) => c.trim().slice(0, 500)).filter(Boolean).map((content) => ({ content, council_id: cid }));
-    if (!rows.length) return true;
-    const { data, error } = await sb.from("memories").insert(rows).select();
-    if (error) { setErr("Couldn't save: " + error.message); return false; }
-    setMems((x) => [...(x || []), ...((data as Memory[]) || [])]); return true;
-  }
-  async function remove(id: string) {
-    const { error } = await sb.from("memories").delete().eq("id", id);
-    if (error) return setErr("Couldn't delete: " + error.message);
-    setMems((x) => (x || []).filter((m) => m.id !== id));
-  }
-  async function readImport() {
-    setErr(""); setBusy(true); setFound(null);
-    try {
-      const res = await fetch("/api/assist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "memory_import", text: pasted }) });
-      const j = await res.json().catch(() => ({}));
-      if (!res.ok || !Array.isArray(j.facts)) setErr(j.message || "Couldn't read that. Try again.");
-      else if (!j.facts.length) setErr("No new facts found in that text (or they're all saved already).");
-      else setFound(j.facts.map((fact: string) => ({ fact, on: true })));
-    } catch { setErr("Connection lost. Try again."); }
-    setBusy(false);
-  }
-  const source = AI_SOURCES.find((s) => s.id === src)!;
-  return (
-    <Overlay onClose={onClose}>
-      <h2>Memory</h2>
-      <p className="hint" style={{ marginTop: -6 }}>Facts every bot knows about you, so you don&apos;t have to repeat yourself. Private to you; delete any time.</p>
-      <div className="segs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === "list"} className={tab === "list" ? "on" : ""} onClick={() => setTab("list")}>My memories{mems ? ` (${mems.length})` : ""}</button>
-        <button type="button" role="tab" aria-selected={tab === "import"} className={tab === "import" ? "on" : ""} onClick={() => setTab("import")}>Import from another AI</button>
-      </div>
-      {tab === "list" ? <>
-        <div className="f">
-          <textarea rows={2} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. I have two kids, aged 4 and 7. I prefer short, direct answers." aria-label="New memory" />
-          <div className="row" style={{ justifyContent: "flex-start", marginTop: 6 }}>
-            {council && !council.direct && <select className="pill" value={scope} onChange={(e) => setScope(e.target.value as "all" | "council")} aria-label="Who knows this"><option value="all">All councils</option><option value="council">Only {council.name.slice(0, 24)}</option></select>}
-            <button type="button" className="btn pri" disabled={!text.trim()} onClick={async () => { if (await add([text], scope === "council" && council ? council.id : null)) setText(""); }}>Remember</button>
-          </div>
-        </div>
-        {!mems ? <p className="hint">Loading…</p> : !shown.length ? <p className="note">Nothing saved yet. Add a fact above, or import what ChatGPT, Claude or Gemini already know about you.</p> : (
-          <ul className="memlist">{shown.map((m) => (
-            <li key={m.id}><span>{m.content}{m.council_id && <small className="tag"> this council</small>}</span>
-              <button type="button" className="ib small danger" aria-label="Forget this" title="Forget" onClick={() => remove(m.id)}><Icon d={IC.trash} /></button></li>))}</ul>
-        )}
-        {others > 0 && <p className="hint">{others} more saved for other councils only.</p>}
-      </> : <>
-        <div className="f"><span className="lab">1. Pick the AI that knows you</span>
-          <div className="chips" style={{ justifyContent: "flex-start" }}>{AI_SOURCES.map((s) => <button key={s.id} type="button" className={"pill" + (src === s.id ? " on" : "")} aria-pressed={src === s.id} onClick={() => setSrc(s.id)}>{s.label}</button>)}</div></div>
-        {source.url && <div className="f"><span className="lab">2. Ask it this, then copy its answer</span>
-          <div className="promptbox">{IMPORT_PROMPT}</div>
-          <div className="row" style={{ justifyContent: "flex-start", marginTop: 6 }}>
-            <button type="button" className="btn" onClick={async () => { try { await navigator.clipboard.writeText(IMPORT_PROMPT); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* clipboard blocked */ } }}>{copied ? "Copied" : "Copy prompt"}</button>
-            <a className="btn" href={source.url} target="_blank" rel="noopener noreferrer">Open {source.label}</a>
-          </div>
-          <div className="hint">{source.tip}</div></div>}
-        <div className="f"><label htmlFor="memin">{source.url ? "3. Paste the answer here" : "2. Paste your notes here"}</label>
-          <textarea id="memin" rows={5} maxLength={20000} value={pasted} onChange={(e) => { setPasted(e.target.value); setFound(null); }} placeholder="- Lives in Singapore with spouse and daughter (6)&#10;- Works in tech sales, wants a steadier job&#10;- Prefers practical, short advice" /></div>
-        {!found && <div className="row"><button type="button" className="btn pri" disabled={busy || pasted.trim().length < 10} onClick={readImport}>{busy ? "Reading…" : "Find facts"}</button></div>}
-        {found && <>
-          <div className="lab">Keep which? ({found.filter((x) => x.on).length} of {found.length})</div>
-          <ul className="memlist pick">{found.map((x, k) => (
-            <li key={k}><label><input type="checkbox" checked={x.on} onChange={(e) => setFound(found.map((y, j) => (j === k ? { ...y, on: e.target.checked } : y)))} /><span>{x.fact}</span></label></li>))}</ul>
-          <div className="row">
-            <button type="button" className="btn" onClick={() => setFound(null)}>Back</button>
-            <button type="button" className="btn pri" disabled={busy || !found.some((x) => x.on)} onClick={async () => { setBusy(true); if (await add(found.filter((x) => x.on).map((x) => x.fact), null)) { setFound(null); setPasted(""); setTab("list"); } setBusy(false); }}>Save {found.filter((x) => x.on).length} memories</button>
-          </div>
-        </>}
-      </>}
-      {err && <p className="errtxt">{err}</p>}
-      <div className="row"><button type="button" className="btn" onClick={onClose}>Done</button></div>
-    </Overlay>
-  );
-}
-
-// ---------- Discussion style per council ----------
 function StyleSheet({ council, onClose, onPick }: { council: Council; onClose: () => void; onPick: (s: DiscussionStyle) => void }) {
   const cur = DISCUSSION_STYLES.some((x) => x.id === council.style) ? council.style! : "open";
   return (
