@@ -11,8 +11,11 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "any",
-    background_color: "#faf9f6",
-    theme_color: "#faf9f6",
+    // Android paints the system navigation bar (below the chat) and the splash screen with these. A manifest can't
+    // follow the phone's light/dark setting, so it uses the dark background; the status bar follows the page's
+    // theme-color meta tags, which do switch.
+    background_color: "#1f1e1c",
+    theme_color: "#1f1e1c",
     categories: ["lifestyle", "productivity"],
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },

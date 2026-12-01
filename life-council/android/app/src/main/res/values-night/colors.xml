@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark mode: the navigation bar and splash screen match the app's dark background instead of showing a light strip. -->
+<resources>
+    <color name="background">#1F1E1C</color>
+</resources>

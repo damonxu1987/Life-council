@@ -8,7 +8,8 @@
 :root{color-scheme:light dark;--bg:light-dark(#faf9f6,#1f1e1c);--side:light-dark(#f2f0ea,#181816);--ink:light-dark(#1c1b19,#ecebe7);--mut:light-dark(#6b6862,#a19e97);--line:light-dark(#e3e0d8,#34322e);--card:light-dark(#ffffff,#2a2926);--you:light-dark(#efece4,#33312c);--acc:#c9643f;--accink:#ffffff;--err:light-dark(#b3261e,#ff8a80)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%}
+html,body{margin:0;height:100%;height:100dvh}
+html{background:var(--bg)}
 body{background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow:hidden}
 h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;font-weight:500;line-height:1.15;letter-spacing:-.01em;margin:0}
 button,input,textarea,select{font:inherit;color:inherit}
