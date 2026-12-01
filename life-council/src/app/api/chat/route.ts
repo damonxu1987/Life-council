@@ -49,6 +49,7 @@ export async function POST(req: Request) {
   const ctl = new AbortController();
   req.signal.addEventListener("abort", () => ctl.abort());
   const enc = new TextEncoder();
+  const writes: PromiseLike<void>[] = [];
 
   const stream = new ReadableStream({
     async start(controller) {
@@ -61,9 +62,11 @@ export async function POST(req: Request) {
             if (error || !data) throw new Error("save failed: " + error?.message);
             return data;
           },
-          spend: async (kind) => {
+          // The usage row is written in the background (awaited before the stream closes) so it never delays a reply.
+          spend: async (kind, check) => {
             if (used >= limit) throw Object.assign(new Error("limit"), { code: "limit" });
-            used++; await supabase.from("usage").insert({ kind });
+            if (check) return;
+            used++; writes.push(supabase.from("usage").insert({ kind }).then(({ error }) => { if (error) console.error("usage insert failed", error.message); }));
           },
         });
       } catch (e) {
@@ -71,6 +74,7 @@ export async function POST(req: Request) {
         if (code === "limit") emit({ t: "error", code: "limit", message: `You've used today's ${limit} replies. Try again tomorrow.` });
         else { const er = errorCode(e); if (er.code !== "cancelled") console.error("chat error", e); emit({ t: "error", ...er }); }
       } finally {
+        await Promise.allSettled(writes);
         await supabase.from("councils").update({ last_message_at: new Date().toISOString() }).eq("id", council.id);
         controller.close();
       }

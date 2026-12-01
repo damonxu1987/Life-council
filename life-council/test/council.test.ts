@@ -28,7 +28,7 @@ function fakeLLM(o: { crisis?: boolean; speakers?: string[]; refuse?: string; fa
 function run(extra: Partial<TurnInput> & { llm: LLM }) {
   const events: ChatEvent[] = []; const saved: Msg[] = []; let spent = 0; let id = 0;
   const p = runTurn({ action: "send", text: "Should I move?", council: council(), bots: Object.fromEntries(B.map((b) => [b.id, b])), history: [], signal: new AbortController().signal,
-    emit: (e) => events.push(e), save: async (m) => { const s = { ...m, id: ++id }; saved.push(s); return s; }, spend: async () => { spent++; }, ...extra });
+    emit: (e) => events.push(e), save: async (m) => { const s = { ...m, id: ++id }; saved.push(s); return s; }, spend: async (_k, check) => { if (!check) spent++; }, ...extra });
   return { p, events, saved, spent: () => spent };
 }
 
@@ -176,6 +176,18 @@ describe("Singapore context and speed", () => {
     releasePick({ crisis: false, speakers: [] }); await r.p;
     expect(r.saved.filter((m) => m.role === "bot").map((m) => m.bot_name)).toEqual(["Optimist"]);
     expect(r.events.findIndex((e) => e.t === "start")).toBeGreaterThan(-1);
+  });
+  it("best fit starts every bot during the check and discards the ones not picked", async () => {
+    let releasePick: (v: { crisis: boolean; speakers: string[] }) => void = () => {};
+    const f = fakeLLM(); const started: string[] = [];
+    f.llm.pick = () => new Promise((r) => { releasePick = r; });
+    const orig = f.llm.stream; f.llm.stream = async (a) => { started.push(a.system.slice(0, 40)); return orig(a); };
+    const r = run({ llm: f.llm, who: "auto" });
+    await new Promise((x) => setTimeout(x, 10));
+    expect(started.length).toBe(3); expect(r.events.some((e) => e.t === "start")).toBe(false);
+    releasePick({ crisis: false, speakers: ["b"] }); await r.p;
+    expect(r.saved.filter((m) => m.role === "bot").map((m) => m.bot_name)).toEqual(["Optimist"]);
+    expect(r.events.filter((e) => e.t === "start").length).toBe(1); expect(r.spent()).toBe(1);
   });
   it("a crisis discards the head-start reply", async () => {
     let releasePick: (v: { crisis: boolean; speakers: string[] }) => void = () => {};

@@ -99,24 +99,30 @@ export interface TurnInput {
   llm: LLM; signal: AbortSignal;
   emit: (e: ChatEvent) => void;
   save: (m: Msg) => Promise<Msg>;
-  spend: (kind: string) => Promise<void>;
+  // Records one reply against the daily limit; throws { code: "limit" } when none are left. With check=true it only checks.
+  spend: (kind: string, check?: boolean) => Promise<void>;
 }
 
 // One bot's reply. With a gate, the reply is generated right away but held back until the gate opens
 // (used to start the first bot while the safety check is still running); a closed gate discards it.
 async function botTurn(b: Bot, task: string, i: TurnInput, members: Bot[], gate?: Promise<boolean>): Promise<Msg | undefined> {
   if (i.signal.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
-  await i.spend("reply");
+  // A gated (speculative) reply is only counted once its gate opens, so a discarded head start costs no daily reply.
+  await i.spend("reply", !!gate);
   const local = new AbortController();
   const onAbort = () => local.abort(); i.signal.addEventListener("abort", onAbort);
   const t0 = Date.now(); let first = 0;
   let open = !gate, started = false, blocked = false, buf = "", partial = "";
   const startEmit = () => { if (!started) { started = true; i.emit({ t: "start", botId: b.id, name: b.name }); } };
   if (open) startEmit();
-  const gated = gate?.then((ok) => {
-    if (ok) { open = true; startEmit(); if (buf) { i.emit({ t: "delta", text: buf }); buf = ""; } }
+  const gated = gate?.then(async (ok) => {
+    if (ok) {
+      try { await i.spend("reply"); } catch (e) { local.abort(); throw e; }
+      open = true; startEmit(); if (buf) { i.emit({ t: "delta", text: buf }); buf = ""; }
+    }
     else { blocked = true; local.abort(); }
   });
+  gated?.catch(() => {}); // awaited below; this only stops an early rejection being reported as unhandled
   try {
     const r = await i.llm.stream({
       system: botSystem(b, i.council, members, i.about, i.region, extraContext(i.docs, i.past, i.memories)), tier: b.tier, maxTokens: MAXTOK[b.style] ?? 3000, signal: local.signal,
@@ -142,7 +148,19 @@ async function botTurn(b: Bot, task: string, i: TurnInput, members: Bot[], gate?
 // Several bots answer at the same time (much faster than one after another). Their replies are still shown
 // and saved strictly in order: bot k's events are held until bot k-1 has finished. A bot that is already
 // running (the speculative first bot) can be passed as `pre`.
-async function together(bots: Bot[], task: (b: Bot) => string, i: TurnInput, members: Bot[], pre?: Promise<Msg | undefined>): Promise<(Msg | undefined)[]> {
+// Starts a bot's reply before we know it may speak (while the safety/speaker check runs). Its text is held back.
+// go(lane) lets it through, writing via that lane; go() discards it. Call go exactly once (later calls do nothing).
+interface HeadStart { run: Promise<Msg | undefined>; go: (lane?: TurnInput) => void }
+function headStart(b: Bot, task: string, i: TurnInput, members: Bot[]): HeadStart {
+  let lane: TurnInput = i; let release: (ok: boolean) => void = () => {};
+  const gate = new Promise<boolean>((r) => { release = r; });
+  const proxy: TurnInput = { ...i, emit: (e) => lane.emit(e), save: (m) => lane.save(m), spend: (k, c) => lane.spend(k, c) };
+  const run = botTurn(b, task, proxy, members, gate);
+  run.catch(() => {});
+  return { run, go: (l) => { if (l) lane = l; release(!!l); } };
+}
+
+async function together(bots: Bot[], task: (b: Bot) => string, i: TurnInput, members: Bot[], pre?: Map<string, HeadStart>): Promise<(Msg | undefined)[]> {
   if (!bots.length) return [];
   let head = 0;
   const held: ChatEvent[][] = bots.map(() => []);
@@ -154,7 +172,8 @@ async function together(bots: Bot[], task: (b: Bot) => string, i: TurnInput, mem
   bots.forEach((b, k) => {
     const prev = k > 0 ? runs[k - 1].then(() => {}, () => {}) : Promise.resolve();
     const lane: TurnInput = { ...i, emit: (e) => { if (k === head) i.emit(e); else held[k].push(e); }, save: async (m) => { await prev; return i.save(m); } };
-    const run = k === 0 && pre ? pre : botTurn(b, task(b), lane, members);
+    const hs = pre?.get(b.id);
+    const run = hs ? (hs.go(lane), hs.run) : botTurn(b, task(b), lane, members);
     runs.push(run);
     run.then(() => {}, () => {}).finally(() => { done[k] = true; advance(); });
   });
@@ -283,24 +302,37 @@ export async function runTurn(i: TurnInput): Promise<void> {
   const low = text.toLowerCase();
   const named = members.filter((b) => low.includes("@" + b.name.toLowerCase()));
   const mode = i.who || i.council.mode || "auto";
-  // When we already know who answers (mentions, "Only X", Everyone, 1:1), start the first bot while the safety check runs.
   const known = named.length ? named
     : i.bots[mode] && i.council.member_ids.includes(mode) ? [i.bots[mode]]
     : i.council.direct || mode === "all" ? members : null;
+  // Every bot that might answer starts while the safety/speaker check runs, so no one waits for it. Their text is held
+  // back until the check passes; bots Best fit doesn't pick (and everyone, on a crisis) are cut off and discarded.
+  // Above BIG_COUNCIL bots, Best fit waits for the check instead, so discarded head starts stay cheap.
+  const likely = known ?? (members.length <= BIG_COUNCIL ? members : []);
   const task = (b: Bot, n: number) => `Now write ${b.name}'s reply to the human's latest message.${n > 1 ? " Other advisors are answering at the same moment, so give YOUR distinct angle in your own voice rather than covering everything." : ""}`;
   const tp = Date.now();
   const pickP = i.llm.pick(pickPrompt(members, i.history.slice(0, -1), text), i.signal)
     .catch((e) => { if (i.signal.aborted) throw e; return { crisis: false, speakers: [] as string[] }; })
     .then((p) => { i.log?.(`pick_ms=${Date.now() - tp}`); return p; });
-  const firstRun = known ? botTurn(known[0], task(known[0], known.length), i, members, pickP.then((p) => !p.crisis, () => false)) : null;
-  const p = await pickP;
-  if (p.crisis) {
-    if (firstRun) await firstRun.catch(() => {});
-    const n = await i.save({ role: "note", content: "crisis", data: { alert: true } }); i.emit({ t: "msg", msg: n }); return;
+  // A bot's prompt mentions whether others answer too; for Best fit that's a guess until the check returns.
+  if (likely.length) await i.spend("reply", true); // over the daily limit: fail before calling any model
+  const heads = new Map(likely.map((b) => [b.id, headStart(b, task(b, known?.length ?? 2), i, members)] as const));
+  let who: Bot[] = [];
+  try {
+    const p = await pickP;
+    if (p.crisis) {
+      for (const h of heads.values()) h.go();
+      await Promise.allSettled([...heads.values()].map((h) => h.run));
+      const n = await i.save({ role: "note", content: "crisis", data: { alert: true } }); i.emit({ t: "msg", msg: n }); return;
+    }
+    const picked = p.speakers.map((id) => i.bots[id]).filter((b) => b && i.council.member_ids.includes(b.id));
+    who = known ?? (picked.length ? picked : [members[0]]);
+    for (const [id, h] of heads) if (!who.some((b) => b.id === id)) { h.go(); heads.delete(id); }
+  } finally {
+    if (!who.length) for (const h of heads.values()) h.go(); // aborted or failed: release every head start
   }
-  const picked = p.speakers.map((id) => i.bots[id]).filter((b) => b && i.council.member_ids.includes(b.id));
-  const who = known ?? (picked.length ? picked : [members[0]]);
-  await together(who, (b) => task(b, who.length), i, members, firstRun ?? undefined);
+  i.log?.(`head_starts=${likely.length} used=${heads.size}`);
+  await together(who, (b) => task(b, who.length), i, members, heads);
   if (wantsHost(i)) await hostTurn(i, members);
 }
 
