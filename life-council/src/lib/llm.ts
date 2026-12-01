@@ -28,6 +28,16 @@ const route = (tier: Tier) =>
   : tier === "complex" ? { model: MAIN(), level: ThinkingLevel.HIGH }
   : { model: MAIN(), level: ThinkingLevel.LOW }; // LOW: live timings with MINIMAL were slow (suspected rejection then fallback to default thinking); the fallback now logs a warning
 
+// A model that hasn't produced its first word after FIRST_WORD_TIMEOUT_MS (default 12s) is stopped. Gemini is asked once
+// more (a stalled request usually succeeds on a second try); an OpenRouter model falls back to Gemini. Without this, one
+// stalled request made a reply take 40+ seconds.
+const FIRST_WORD_MS = () => Number(process.env.FIRST_WORD_TIMEOUT_MS) || 12000;
+function deadline(parent: AbortSignal, ms: number) {
+  const c = new AbortController(); const on = () => c.abort(); parent.addEventListener("abort", on);
+  let timedOut = false; const t = setTimeout(() => { timedOut = true; c.abort(); }, ms);
+  return { signal: c.signal, get timedOut() { return timedOut; }, seen: () => clearTimeout(t), clear: () => { clearTimeout(t); parent.removeEventListener("abort", on); } };
+}
+
 const BLOCKED = new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"]);
 
 const PickSchema = z.object({ crisis: z.boolean(), speakers: z.array(z.string()) });
@@ -73,24 +83,35 @@ export function geminiLLM(): LLM {
   return {
     async stream({ system, prompt, tier, maxTokens, signal, onText, model: chosen }) {
       if (chosen) {
-        let wrote = false;
-        try { return await openRouterStream({ model: chosen, system, prompt, maxTokens, signal, onText: (d) => { wrote = true; onText(d); } }); }
+        let wrote = false; const g = deadline(signal, FIRST_WORD_MS());
+        try { return await openRouterStream({ model: chosen, system, prompt, maxTokens, signal: g.signal, onText: (d) => { wrote = true; g.seen(); onText(d); } }); }
         catch (e) {
-          // If the chosen model is unavailable (bad id, no credits, outage), answer with Gemini instead of failing the turn.
-          if (!(e instanceof OpenRouterError) || wrote || signal.aborted) throw e;
-          console.warn(`[openrouter] ${chosen} failed (${e.status}: ${e.message.slice(0, 160)}); answering with Gemini instead`);
-        }
+          if (g.timedOut && !wrote && !signal.aborted) console.warn(`[openrouter] ${chosen} gave no first word in ${FIRST_WORD_MS()}ms; answering with Gemini instead`);
+          // If the chosen model is unavailable (bad id, no credits, outage, too slow), answer with Gemini instead of failing the turn.
+          else if (!(e instanceof OpenRouterError) || wrote || signal.aborted) throw e;
+          else console.warn(`[openrouter] ${chosen} failed (${e.status}: ${e.message.slice(0, 160)}); answering with Gemini instead`);
+        } finally { g.clear(); }
       }
       const { model, level } = route(tier);
-      const cfg: GenerateContentConfig = { abortSignal: signal, systemInstruction: system, maxOutputTokens: maxTokens, thinkingConfig: { thinkingLevel: level } };
-      let text = ""; let refused = false;
-      const stream = await withThinkingFallback(cfg, (c) => ai.models.generateContentStream({ model, contents: prompt, config: c }));
-      for await (const chunk of stream) {
-        if (chunk.promptFeedback?.blockReason || BLOCKED.has(String(chunk.candidates?.[0]?.finishReason))) refused = true;
-        const t = chunk.text;
-        if (t) { text += t; onText(t); }
+      for (let attempt = 0; ; attempt++) {
+        const g = deadline(signal, FIRST_WORD_MS());
+        const cfg: GenerateContentConfig = { abortSignal: g.signal, systemInstruction: system, maxOutputTokens: maxTokens, thinkingConfig: { thinkingLevel: level } };
+        let text = ""; let refused = false;
+        try {
+          const stream = await withThinkingFallback(cfg, (c) => ai.models.generateContentStream({ model, contents: prompt, config: c }));
+          for await (const chunk of stream) {
+            g.seen();
+            if (chunk.promptFeedback?.blockReason || BLOCKED.has(String(chunk.candidates?.[0]?.finishReason))) refused = true;
+            const t = chunk.text;
+            if (t) { text += t; onText(t); }
+          }
+          return { text: text.trim(), refused: refused && !text.trim() };
+        } catch (e) {
+          if (!g.timedOut || signal.aborted || text) throw e;
+          console.warn(`[timing] ${model} gave no first word in ${FIRST_WORD_MS()}ms${attempt === 0 ? "; trying once more" : "; giving up"}`);
+          if (attempt > 0) throw Object.assign(new Error("The AI took too long to start."), { code: "timeout" });
+        } finally { g.clear(); }
       }
-      return { text: text.trim(), refused: refused && !text.trim() };
     },
     async pick(prompt, signal) {
       return (await json(FAST(), ThinkingLevel.LOW, prompt, PickSchema, 300, signal)) ?? { crisis: false, speakers: [] };
@@ -139,6 +160,7 @@ export async function extractDocument(base64: string, mimeType: string, name: st
 export function errorCode(e: unknown): { code: string; message: string } {
   const name = (e as { name?: string })?.name;
   if (name === "AbortError" || (e as { code?: string })?.code === "cancelled") return { code: "cancelled", message: "Stopped." };
+  if ((e as { code?: string })?.code === "timeout") return { code: "timeout", message: "The AI took too long to start. Try again." };
   if ((e as { code?: string })?.code === "refused") return { code: "refused", message: "The AI declined to write this one." };
   if (e instanceof OpenRouterError) {
     if (e.status === 401 || e.status === 403) return { code: "server_key", message: "The app's OpenRouter key is missing or invalid. Tell the app owner." };

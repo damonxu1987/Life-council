@@ -3,13 +3,14 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 
-let server: http.Server; const seen: { url: string; body: any }[] = []; let mode = "ok";
+let server: http.Server; const seen: { url: string; body: any }[] = []; let mode = "ok"; let stalls = 0;
 beforeAll(async () => {
   server = http.createServer((req, res) => {
     let raw = ""; req.on("data", (c) => (raw += c)); req.on("end", () => {
       const body = raw ? JSON.parse(raw) : {}; seen.push({ url: req.url!, body });
       if (mode === "badkey") { res.writeHead(400, { "content-type": "application/json" }); res.end(JSON.stringify({ error: { code: 400, message: "API key not valid. Please pass a valid API key.", status: "INVALID_ARGUMENT" } })); return; }
       if (mode === "nothinking" && body.generationConfig?.thinkingConfig) { res.writeHead(400, { "content-type": "application/json" }); res.end(JSON.stringify({ error: { code: 400, message: "thinking_level is not supported for this model.", status: "INVALID_ARGUMENT" } })); return; }
+      if (req.url!.includes(":streamGenerateContent") && (mode === "stall-once" ? stalls++ < 1 : mode === "stall")) return; // never answers
       if (req.url!.includes(":streamGenerateContent")) {
         res.writeHead(200, { "content-type": "text/event-stream" });
         const parts = mode === "blocked" ? [{ candidates: [{ finishReason: "SAFETY" }] }] : ["Hello ", "from ", "Gemini."].map((t, i, a) => ({ candidates: [{ content: { role: "model", parts: [{ text: t }] }, ...(i === a.length - 1 ? { finishReason: "STOP" } : {}) }] }));
@@ -53,6 +54,17 @@ describe("gemini llm", () => {
     mode = "ok"; seen.length = 0;
     await (await llm()).stream({ system: "S", prompt: "P", tier: "quick", maxTokens: 50, signal: sig(), onText: () => {} });
     expect(seen[0].url).toContain("models/fast-model:"); expect(seen[0].body.generationConfig.thinkingConfig.thinkingLevel).toBe("LOW");
+  });
+  it("a stalled first request is stopped and retried once", async () => {
+    process.env.FIRST_WORD_TIMEOUT_MS = "80"; mode = "stall-once"; stalls = 0; seen.length = 0;
+    const r = await (await llm()).stream({ system: "S", prompt: "P", tier: "quick", maxTokens: 50, signal: sig(), onText: () => {} });
+    expect(r.text).toBe("Hello from Gemini."); expect(seen.filter((x) => x.url.includes(":streamGenerateContent")).length).toBe(2);
+    delete process.env.FIRST_WORD_TIMEOUT_MS;
+  });
+  it("gives up with a timeout error after the retry also stalls", async () => {
+    process.env.FIRST_WORD_TIMEOUT_MS = "60"; mode = "stall";
+    await expect((await llm()).stream({ system: "S", prompt: "P", tier: "quick", maxTokens: 50, signal: sig(), onText: () => {} })).rejects.toMatchObject({ code: "timeout" });
+    delete process.env.FIRST_WORD_TIMEOUT_MS; mode = "ok";
   });
   it("a safety block is reported as a refusal", async () => {
     mode = "blocked"; const r = await (await llm()).stream({ system: "S", prompt: "P", tier: "default", maxTokens: 50, signal: sig(), onText: () => {} });
