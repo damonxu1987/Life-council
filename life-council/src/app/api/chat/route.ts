@@ -58,6 +58,7 @@ export async function POST(req: Request) {
   const stream = new ReadableStream({
     async start(controller) {
       const emit = (e: ChatEvent) => { try { controller.enqueue(enc.encode(JSON.stringify(e) + "\n")); } catch { /* client went away */ } };
+      emit({ t: "timing", load: loadMs });
       try {
         await runTurn({
           action, about: prof?.about, region: prof?.region, docs: (docs as { name: string; content: string }[]) || [], past: (past as { decision: string; reason: string; outcome: string; rating: number | null }[]) || [], memories: ((mems as { content: string }[]) || []).map((m) => m.content), allowModel: (id) => allowed.has(id), log: (line) => console.log(`[timing] action=${action} load_ms=${loadMs} ${line}`), text: body.text, who: body.who, council, bots, history, llm: geminiLLM(), signal: ctl.signal, emit,

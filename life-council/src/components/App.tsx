@@ -21,7 +21,7 @@ const TEMPLATES: Omit<Bot, "id" | "tier">[] = [
 const STARTERS = ["Should I move to a new city for a job?", "How do I tell a friend I'm hurt without ruining things?", "I want to change careers at 35. Where do I start?"];
 
 // How long each reply's model took (this session only), shown under the reply so slow advisors are easy to spot.
-const timings = new Map<number, { first: number; total: number }>();
+const timings = new Map<number, { first: number; total: number; wait?: number; load?: number; pick?: number }>();
 type Item = Msg | { role: "error"; head: string; content: string; key: number } | { role: "info"; content: string; key: number };
 type Sheet = null | { kind: "bot"; bot?: Bot; draft?: Partial<Bot>; then?: (id: string) => void } | { kind: "council"; council?: Council; preselect?: string[] } | { kind: "advisors" };
 
@@ -162,6 +162,8 @@ export default function App({ email, limit }: { email: string; limit: number }) 
     if (!council || busy) return;
     const ac = new AbortController(); ctl.current = ac; setBusy(true);
     let cur: { name: string; color: string; avatar?: string; host?: boolean; text: string } | null = null;
+    // Time from tapping Send to the first text showing, split into server steps, attached to the first reply shown.
+    const sentAt = Date.now(); let waited = -1; let sv: { load?: number; pick?: number } = {};
     try {
       const res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ councilId: council.id, action, text: msg, who: council.direct ? "all" : council.mode }), signal: ac.signal });
       if (res.status === 401) { window.location.href = "/login"; return; }
@@ -175,9 +177,10 @@ export default function App({ email, limit }: { email: string; limit: number }) 
           const line = buf.slice(0, nl); buf = buf.slice(nl + 1); if (!line.trim()) continue;
           const e = JSON.parse(line) as ChatEvent;
           if (e.t === "msg") setItems((x) => [...x, e.msg]);
-          else if (e.t === "start") { const hb = e.botId === MODERATOR.id; cur = { name: e.name, color: hb ? MODERATOR.color : botMap[e.botId]?.color || "#888", avatar: hb ? MODERATOR.avatar : botMap[e.botId]?.avatar, host: hb, text: "" }; setLive(cur); }
+          else if (e.t === "timing") sv = { ...sv, ...(e.load != null ? { load: e.load } : {}), ...(e.pick != null ? { pick: e.pick } : {}) };
+          else if (e.t === "start") { if (waited < 0 && action === "send") waited = Date.now() - sentAt; const hb = e.botId === MODERATOR.id; cur = { name: e.name, color: hb ? MODERATOR.color : botMap[e.botId]?.color || "#888", avatar: hb ? MODERATOR.avatar : botMap[e.botId]?.avatar, host: hb, text: "" }; setLive(cur); }
           else if (e.t === "delta" && cur) { const c0 = cur as { name: string; color: string; avatar?: string; host?: boolean; text: string }; cur = { ...c0, text: c0.text + e.text }; setLive(cur); }
-          else if (e.t === "end") { cur = null; setLive(null); if (e.ms && e.msg.id) timings.set(e.msg.id, e.ms); setItems((x) => [...x, e.msg]); }
+          else if (e.t === "end") { cur = null; setLive(null); if (e.ms && e.msg.id) { timings.set(e.msg.id, waited >= 0 ? { ...e.ms, wait: waited, ...sv } : e.ms); waited = -1; } setItems((x) => [...x, e.msg]); }
           else if (e.t === "error") pushErr(e.code === "limit" ? "Daily limit reached." : e.code === "no_bots" || e.code === "empty" ? "Not yet." : "Couldn't get a reply.", e.message);
         }
       }
@@ -605,7 +608,7 @@ function MsgView({ m, botMap, onBot, onPrivate, onRecord, onShare }: { m: Item; 
     <div className="bot">
       <div className="hd">{real ? <button type="button" className="avbtn nmbtn" onClick={() => onBot(real)} title={`Edit ${b.name}`}><Av b={b} /><span className="nm">{b.name}</span></button> : <><Av b={b} /><span className="nm">{b.name}</span></>}{real?.model && <span className="mtag">{modelShort(real.model)}</span>}</div>
       <div className="tx">{m.content}</div>
-      <div className="acts"><CopyBtn text={m.content} /><SpeakBtn text={m.content} voiceKey={m.bot_id || m.bot_name || ""} />{real && onPrivate && <button type="button" className="ib small" title={`Ask ${b.name} privately`} aria-label={`Ask ${b.name} privately`} onClick={() => onPrivate(real, m.content)}><Icon d={IC.reply} /></button>}{tm && <small className="tm" title="How long this model took">{tm.first >= 0 ? `first word ${(tm.first / 1000).toFixed(1)}s · ` : ""}done {(tm.total / 1000).toFixed(1)}s</small>}</div>
+      <div className="acts"><CopyBtn text={m.content} /><SpeakBtn text={m.content} voiceKey={m.bot_id || m.bot_name || ""} />{real && onPrivate && <button type="button" className="ib small" title={`Ask ${b.name} privately`} aria-label={`Ask ${b.name} privately`} onClick={() => onPrivate(real, m.content)}><Icon d={IC.reply} /></button>}{tm && <small className="tm" title="How long this model took">{tm.wait != null ? `waited ${(tm.wait / 1000).toFixed(1)}s${tm.load != null || tm.pick != null ? ` (load ${((tm.load ?? 0) / 1000).toFixed(1)} · check ${((tm.pick ?? 0) / 1000).toFixed(1)})` : ""} · ` : ""}{tm.first >= 0 ? `first word ${(tm.first / 1000).toFixed(1)}s · ` : ""}done {(tm.total / 1000).toFixed(1)}s</small>}</div>
     </div>
   );
 }

@@ -329,7 +329,7 @@ export async function runTurn(i: TurnInput): Promise<void> {
   const tp = Date.now();
   const pickP = i.llm.pick(pickPrompt(members, i.history.slice(0, -1), text), i.signal)
     .catch((e) => { if (i.signal.aborted) throw e; return { crisis: false, speakers: [] as string[] }; })
-    .then((p) => { i.log?.(`pick_ms=${Date.now() - tp}`); return p; });
+    .then((p) => { i.log?.(`pick_ms=${Date.now() - tp}`); i.emit({ t: "timing", pick: Date.now() - tp }); return p; });
   // A bot's prompt mentions whether others answer too; for Best fit that's a guess until the check returns.
   if (likely.length) await i.spend("reply", true); // over the daily limit: fail before calling any model
   const heads = new Map(likely.map((b) => [b.id, headStart(b, task(b, known?.length ?? 2), i, members)] as const));
