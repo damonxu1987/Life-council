@@ -132,6 +132,11 @@ export const PRESETS: { id: Preset; label: string; blurb: string }[] = [
 
 // Every bot's model for a preset: families matched to each bot's profile, all different, one on Gemini.
 // Returns bot id -> model id ("" = Gemini).
+// Bots saved on a model that is no longer offered (a slower one, or an old one) answer with the offered model of the same
+// company instead (`picks`), or with Gemini if that company has none. Mutates the bots it's given; saved bots are untouched.
+export function swapUnofferedModels(bots: { model?: string | null }[], offered: Set<string>, picks: Partial<Record<Fit, string>>): void {
+  for (const b of bots) if (b.model && !offered.has(b.model)) b.model = picks[fitOfModel(b.model)] || null;
+}
 export const fitOfModel = (model?: string | null): Fit => (model ? FIT_KEYS.find((f) => FITS[f].vendor && model.startsWith(FITS[f].vendor)) || "gpt" : "gemini");
 export function presetPlan<T extends { id: string; name?: string; tagline?: string; persona?: string; model?: string | null }>(preset: Preset, bots: T[], p: PresetPicks): Record<string, string> {
   const tier = preset === "budget" ? p.cheap : preset === "quality" ? p.best : p.picks;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balanceFits, guessFit, pickModels } from "../src/lib/fit";
+import { balanceFits, guessFit, pickModels, swapUnofferedModels } from "../src/lib/fit";
 import { cleanDraft } from "../src/lib/council";
 import { PACKS } from "../src/lib/packs";
 
@@ -102,5 +102,13 @@ describe("presets", () => {
   });
   it("pickPremium takes the dearest non-flagship Claude", () => {
     expect(pickPremium([{ id: "anthropic/claude-opus-9", completionPerM: 50 }, { id: "anthropic/claude-sonnet-9", completionPerM: 10 }, { id: "anthropic/claude-sonnet-9:batch", completionPerM: 5 }, { id: "anthropic/claude-haiku-9", completionPerM: 5 }])).toBe("anthropic/claude-sonnet-9");
+  });
+});
+
+describe("swapUnofferedModels", () => {
+  it("moves a bot on a model that's not offered to its company's offered model, or Gemini", () => {
+    const bots = [{ model: "anthropic/claude-opus-9" }, { model: "anthropic/claude-haiku-4" }, { model: "qwen/qwen-slow" }, { model: null }, { model: "x-ai/grok-slow" }];
+    swapUnofferedModels(bots, new Set(["anthropic/claude-haiku-4", "x-ai/grok-fast"]), { claude: "anthropic/claude-haiku-4", grok: "x-ai/grok-fast" });
+    expect(bots.map((b) => b.model)).toEqual(["anthropic/claude-haiku-4", "anthropic/claude-haiku-4", null, null, "x-ai/grok-fast"]);
   });
 });

@@ -2,6 +2,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { geminiLLM, errorCode } from "@/lib/llm";
 import { runTurn } from "@/lib/council";
 import { listOpenRouterModels, openRouterEnabled } from "@/lib/openrouter";
+import { pickModels, swapUnofferedModels } from "@/lib/fit";
 import { isAllowed, dailyLimit } from "@/lib/access";
 import type { Bot, ChatEvent, Council, Msg } from "@/lib/types";
 
@@ -36,10 +37,13 @@ export async function POST(req: Request) {
   if (!council) return bad("not_found", "That council doesn't exist any more.", 404);
   const { data: botRows } = council.member_ids.length ? await supabase.from("bots").select("*").in("id", council.member_ids) : { data: [] as Bot[] };
   const bots = Object.fromEntries((botRows as Bot[] || []).map((b) => [b.id, b]));
-  // Only models on the owner's approved list may be used, whatever a bot row says.
+  // Only offered models (the owner's list, fast ones only by default) may be used, whatever a bot row says. A bot saved
+  // on any other model answers with the offered model of the same company, or Gemini if there is none.
   let allowed = new Set<string>();
   if (openRouterEnabled() && (botRows as Bot[] || []).some((b) => b.model)) {
-    allowed = new Set((await listOpenRouterModels({ anyModel: true }).catch(() => [])).map((m) => m.id));
+    const offered = await listOpenRouterModels().catch(() => []);
+    allowed = new Set(offered.map((m) => m.id));
+    swapUnofferedModels(Object.values(bots), allowed, pickModels(offered, Number(process.env.OPENROUTER_AUTO_MAX_PRICE) || 6));
   }
   const history = ((recent as Msg[]) || []).reverse();
   let used = count ?? 0;
