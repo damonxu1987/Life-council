@@ -6,7 +6,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Bot, ChatEvent, Council, Decision, DiscussionStyle, Doc, Msg, Style, Tier, Vote } from "@/lib/types";
 import Wizard from "./Wizard";
 import InstallButton from "./Install";
-import { BIG_COUNCIL, defaultMode, DISCUSSION_STYLES, MODERATOR } from "@/lib/council";
+import { BIG_COUNCIL, botsOnlyIn, defaultMode, DISCUSSION_STYLES, MODERATOR } from "@/lib/council";
 
 const COLORS = ["#2f7fd8", "#e88a10", "#6b5bd6", "#d93b72", "#8a6a3b", "#3d4a52", "#2a9d8f", "#c2410c", "#4d7c0f", "#0891b2"];
 const TEMPLATES: Omit<Bot, "id" | "tier">[] = [
@@ -48,7 +48,8 @@ export default function App({ email }: { email: string }) {
   const [menu, setMenu] = useState(false);
   const [gallery, setGallery] = useState(false);
   const [cpage, setCpage] = useState(false);
-  const [confirm, setConfirm] = useState<null | { title: string; body: string; label: string; run: () => Promise<void> | void }>(null);
+  const [confirm, setConfirm] = useState<null | { title: string; body: string; label: string; opt?: string; run: (opt?: boolean) => Promise<void> | void }>(null);
+  const [confirmOpt, setConfirmOpt] = useState(false); // the optional tick box in the confirm dialog
   const [rowMenu, setRowMenu] = useState<string | null>(null);
   const [debateOpen, setDebateOpen] = useState(false);
   const [docs, setDocs] = useState<Doc[]>([]);
@@ -263,9 +264,16 @@ export default function App({ email }: { email: string }) {
   }
   const askDeleteCouncils = (ids: string[]) => {
     const names = councils.filter((c) => ids.includes(c.id)).map((c) => c.name);
-    setConfirm({ title: ids.length === 1 ? `Delete "${names[0]}"?` : `Delete ${ids.length} councils?`, body: "Their chats are deleted too. Your bots stay in My bots.", label: "Delete", run: () => deleteCouncils(ids) });
+    // Bots that sit in these councils and in no other council (not even a 1:1 chat) can be deleted along with them.
+    const only = botsOnlyIn(ids, councils, bots.map((b) => b.id));
+    const onlyNames = only.map((id) => bots.find((b) => b.id === id)!.name);
+    setConfirmOpt(false);
+    setConfirm({ title: ids.length === 1 ? `Delete "${names[0]}"?` : `Delete ${ids.length} councils?`, body: "Their chats are deleted too. Your bots stay in My bots unless you tick the box.", label: "Delete",
+      opt: only.length ? `Also delete the ${only.length} bot${only.length === 1 ? "" : "s"} used only here: ${onlyNames.slice(0, 4).join(", ")}${only.length > 4 ? "…" : ""}` : undefined,
+      run: async (alsoBots) => { await deleteCouncils(ids); if (alsoBots && only.length) await deleteBots(only); } });
   };
   const askDeleteBots = (ids: string[]) => {
+    setConfirmOpt(false);
     const names = bots.filter((b) => ids.includes(b.id)).map((b) => b.name);
     setConfirm({ title: ids.length === 1 ? `Delete ${names[0]}?` : `Delete ${ids.length} bots?`, body: "They're removed from every council. Their 1:1 chats are deleted. Past replies in group chats stay.", label: "Delete", run: () => deleteBots(ids) });
   };
@@ -488,8 +496,9 @@ export default function App({ email }: { email: string }) {
         <Overlay onClose={() => setConfirm(null)}>
           <h2>{confirm.title}</h2>
           <p className="hint" style={{ fontSize: 15, marginTop: -4 }}>{confirm.body} This can&apos;t be undone.</p>
+          {confirm.opt && <label className="row" style={{ gap: 10, alignItems: "flex-start", justifyContent: "flex-start", cursor: "pointer", margin: "4px 0 8px" }}><input type="checkbox" checked={confirmOpt} onChange={(e) => setConfirmOpt(e.target.checked)} style={{ marginTop: 5 }} /><span>{confirm.opt}</span></label>}
           <div className="row"><button type="button" className="btn" autoFocus onClick={() => setConfirm(null)}>Cancel</button>
-            <button type="button" className="btn dangerbtn" onClick={async () => { const c = confirm; setConfirm(null); await c.run(); }}>{confirm.label}</button></div>
+            <button type="button" className="btn dangerbtn" onClick={async () => { const c = confirm; const o = confirmOpt; setConfirm(null); await c.run(o); }}>{confirm.label}</button></div>
         </Overlay>
       )}
       {sheet?.kind === "council" && <CouncilEditor key={sheet.council?.id || "new"} sb={sb} council={sheet.council} preselect={sheet.preselect} bots={bots} onClose={() => setSheet(null)}
@@ -765,6 +774,8 @@ function JournalPage({ decisions, councils, today, onReview, onOpen, onDelete }:
 function BotsPage({ bots, councils, onCreate, onChat, onEdit, onDuplicate, onDelete }: { bots: Bot[]; councils: Council[]; onCreate: () => void; onChat: (b: Bot) => void; onEdit: (b: Bot) => void; onDuplicate: (b: Bot) => void; onDelete: (ids: string[]) => void }) {
   const [selecting, setSelecting] = useState(false); const [sel, setSel] = useState<string[]>([]); const [menuFor, setMenuFor] = useState<string | null>(null); const [q, setQ] = useState("");
   const uses = (id: string) => councils.filter((c) => !c.direct && c.member_ids.includes(id)).length;
+  // Bots in no council at all, group or 1:1 (a bot with its own 1:1 chat is not counted as unused).
+  const unused = bots.filter((b) => !councils.some((c) => c.member_ids.includes(b.id)));
   const shown = bots.filter((b) => !q.trim() || (b.name + " " + b.tagline).toLowerCase().includes(q.trim().toLowerCase()));
   const toggle = (id: string) => setSel((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
   return (
@@ -776,7 +787,10 @@ function BotsPage({ bots, councils, onCreate, onChat, onEdit, onDuplicate, onDel
           <button type="button" className="btn" onClick={() => setSel(sel.length === shown.length ? [] : shown.map((b) => b.id))}>{sel.length === shown.length && shown.length ? "Select none" : "Select all"}</button>
           <button type="button" className="btn dangerbtn" disabled={!sel.length} onClick={() => { onDelete(sel); setSel([]); setSelecting(false); }}>Delete {sel.length || ""}</button>
           <button type="button" className="btn" onClick={() => { setSelecting(false); setSel([]); }}>Done</button>
-        </> : bots.length > 0 && <button type="button" className="btn" onClick={() => setSelecting(true)}>Select</button>}
+        </> : bots.length > 0 && <>
+          <button type="button" className="btn" onClick={() => setSelecting(true)}>Select</button>
+          {unused.length > 0 && <button type="button" className="btn dangerbtn" onClick={() => onDelete(unused.map((b) => b.id))}>Delete {unused.length} in no council</button>}
+        </>}
       </div>
       <div className="gcards">
         {!selecting && <button type="button" className="gcard add" onClick={onCreate}><span className="plusbig">+</span><b>Create a bot</b><small>Describe who you want and the AI fills it in</small></button>}

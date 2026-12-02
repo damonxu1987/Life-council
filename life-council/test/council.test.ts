@@ -209,6 +209,20 @@ describe("Singapore context and speed", () => {
   });
 });
 
+describe("botsOnlyIn", () => {
+  it("lists bots used only in the deleted councils, not shared ones or ones with a 1:1 chat", async () => {
+    const { botsOnlyIn } = await import("../src/lib/council");
+    const cs = [
+      { id: "c1", direct: false, member_ids: ["a", "b", "c", "d"] },
+      { id: "c2", direct: false, member_ids: ["b"] },
+      { id: "dm", direct: true, member_ids: ["c"] },
+    ];
+    expect(botsOnlyIn(["c1"], cs, ["a", "b", "c", "d"]).sort()).toEqual(["a", "d"]); // b is in c2, c has a 1:1 chat
+    expect(botsOnlyIn(["c1", "c2"], cs, ["a", "b", "c", "d", "x"]).sort()).toEqual(["a", "b", "d"]);
+    expect(botsOnlyIn(["dm"], cs, ["c"])).toEqual([]); // deleting a 1:1 chat never deletes its bot
+  });
+});
+
 describe("reply history", () => {
   it("bots read only the latest messages, summaries read more", async () => {
     const history: Msg[] = Array.from({ length: 50 }, (_, k) => ({ id: k + 1, role: "user" as const, content: `old message ${k + 1}` }));

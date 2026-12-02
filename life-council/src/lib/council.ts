@@ -202,6 +202,12 @@ async function together(bots: Bot[], task: (b: Bot) => string, i: TurnInput, mem
   return res.map((x) => (x.status === "fulfilled" ? x.value : undefined));
 }
 
+// Bots that sit in the given group councils and in no other council (not even a 1:1 chat): safe to delete along with them.
+export function botsOnlyIn(ids: string[], councils: Pick<Council, "id" | "direct" | "member_ids">[], botIds: string[]): string[] {
+  const keep = new Set(councils.filter((c) => !ids.includes(c.id)).flatMap((c) => c.member_ids));
+  return [...new Set(councils.filter((c) => ids.includes(c.id) && !c.direct).flatMap((c) => c.member_ids))].filter((id) => !keep.has(id) && botIds.includes(id));
+}
+
 export const MODERATOR = { id: "host", name: "Moderator", color: "#0e4f5c", avatar: "🎙️" } as const;
 
 export function hostSystem(c: Council, members: Bot[], about?: string, region?: string, extra?: string): string {
