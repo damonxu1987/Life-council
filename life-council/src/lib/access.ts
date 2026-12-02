@@ -4,4 +4,5 @@ export function isAllowed(email: string | null | undefined): boolean {
   if (!list.length) return true;
   return !!email && list.includes(email.toLowerCase());
 }
-export const dailyLimit = () => Math.max(1, Number(process.env.DAILY_REPLY_LIMIT) || 150);
+// No limit unless DAILY_REPLY_LIMIT is a positive number, which then caps each person's replies per rolling 24 hours.
+export const dailyLimit = () => { const n = Number(process.env.DAILY_REPLY_LIMIT); return n > 0 ? n : Infinity; };

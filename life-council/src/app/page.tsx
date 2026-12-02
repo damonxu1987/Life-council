@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
-import { isAllowed, dailyLimit } from "@/lib/access";
+import { isAllowed } from "@/lib/access";
 import App from "@/components/App";
 
 export const dynamic = "force-dynamic";
@@ -18,5 +18,5 @@ export default async function Home() {
       </div></main>
     );
   }
-  return <App email={user.email ?? ""} limit={dailyLimit()} />;
+  return <App email={user.email ?? ""} />;
 }

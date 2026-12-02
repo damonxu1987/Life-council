@@ -30,7 +30,7 @@ const IC = { share: "M12 15V3M8 7l4-4 4 4M5 11v9h14v-9", brain: "M9 4a3 3 0 00-3
 const Av = ({ b, sm, lg }: { b: Pick<Bot, "name" | "color"> & { avatar?: string }; sm?: boolean; lg?: boolean }) => <span className={"av" + (sm ? " sm" : "") + (lg ? " lg" : "") + (b.avatar ? " emo" : "")} style={{ background: b.color }}>{b.avatar || (b.name || "?")[0].toUpperCase()}</span>;
 const EMOJIS = ["🧭", "💼", "💰", "🛡️", "🔍", "💛", "🎯", "🌱", "🏅", "🧪", "🤝", "⚓", "☕", "🌏", "🏠", "📋", "🏺", "🦉", "🦁", "🐢", "🌙", "🔥", "🎨", "📚", "⚖️", "🧘", "👵", "👴", "🧒", "🤖"];
 
-export default function App({ email, limit }: { email: string; limit: number }) {
+export default function App({ email }: { email: string }) {
   const sb = useMemo(() => supabaseBrowser(), []);
   const [bots, setBots] = useState<Bot[]>([]);
   const [councils, setCouncils] = useState<Council[]>([]);

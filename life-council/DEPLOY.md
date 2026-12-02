@@ -26,7 +26,7 @@ About 20 minutes. You need three free accounts: **Supabase** (sign-in and databa
 | `NEXT_PUBLIC_SUPABASE_URL` | from step 1 |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | from step 1 |
 | `ALLOWED_EMAILS` | e.g. `me@x.com,friend@y.com`, or leave empty to let anyone sign in |
-| `DAILY_REPLY_LIMIT` | e.g. `150` replies per person per day |
+| `DAILY_REPLY_LIMIT` | optional: e.g. `150` replies per person per rolling 24 hours. No limit when unset (delete the variable to remove an old limit) |
 | `NEXT_PUBLIC_GOOGLE_AUTH` | `1` only if you enabled Google in step 1.4 |
 
 4. Press **Deploy**. You'll get a link like `https://life-council-xxxx.vercel.app`.
