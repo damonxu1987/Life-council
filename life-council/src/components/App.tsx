@@ -341,7 +341,6 @@ export default function App({ email, limit }: { email: string; limit: number }) 
           <InstallButton />
           {credit?.remaining != null && <div className={"credit" + (credit.low ? " low" : "")} title="Remaining OpenRouter balance">OpenRouter credit: ${credit.remaining.toFixed(2)}{credit.low && " (low: top up)"}</div>}
           <div className="acct"><span title={email}>{email}</span><form action="/auth/signout" method="post"><button>Sign out</button></form></div>
-          {used !== null && <div className="left2">{Math.max(0, limit - used)} of {limit} replies left today</div>}
           {note && <div className="errtxt">{note}</div>}
         </div>
       </aside>
