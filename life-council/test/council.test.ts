@@ -223,6 +223,14 @@ describe("botsOnlyIn", () => {
   });
 });
 
+describe("council drafts", () => {
+  it("ask for a mix of Western and Asian viewpoints", async () => {
+    const { councilDraftPrompt } = await import("../src/lib/council");
+    const p = councilDraftPrompt("Should I change jobs?", "I'm a Chinese Singaporean");
+    expect(p).toContain("Western and Asian"); expect(p).toContain("Chinese Singaporean");
+  });
+});
+
 describe("reply history", () => {
   it("bots read only the latest messages, summaries read more", async () => {
     const history: Msg[] = Array.from({ length: 50 }, (_, k) => ({ id: k + 1, role: "user" as const, content: `old message ${k + 1}` }));

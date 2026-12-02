@@ -28,6 +28,9 @@ describe("balanceFits", () => {
     expect(d.bots.filter((b) => b.fit === "gemini")).toHaveLength(1);
     expect(d.bots.every((b) => b.fit)).toBe(true);
   });
+  it("every pack mixes in an Asian-perspective voice, and no pack has more than 5 bots", () => {
+    for (const p of PACKS) { expect(p.bots.length).toBeLessThanOrEqual(5); expect(p.bots.some((b) => /Asian|Singapore|parents|family|elders|grandparent/i.test(b.persona + b.tagline)), p.id).toBe(true); }
+  });
   it("every pack has exactly one Gemini bot", () => {
     for (const p of PACKS) expect(p.bots.filter((b) => b.fit === "gemini")).toHaveLength(1);
   });

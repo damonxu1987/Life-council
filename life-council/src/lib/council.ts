@@ -360,6 +360,8 @@ export async function runTurn(i: TurnInput): Promise<void> {
 
 // ---------- AI helpers for building councils and bots ----------
 
+// Councils mix Western and Asian ways of thinking, tuned to the person's own background when they have shared it.
+export const VIEWPOINT_MIX = "Mix of viewpoints: make the council a deliberate blend of Western and Asian ways of thinking. Western voices value individual choice, direct honest talk, boundaries and personal growth. Asian voices value family duty and filial responsibility, face and harmony, saying hard things indirectly and respectfully, long-term security, and decisions made with parents, elders and relatives in mind. If the person's background or description says their ethnicity or culture (for example Chinese Singaporean), make the Asian voices reflect it specifically: family and festival dynamics, expectations of parents and in-laws, local institutions and everyday habits. Include at least one bot of each kind, and let them disagree. Name Asian-perspective bots by role, not by accent or stereotype, and never mock either culture.";
 export const councilDraftPrompt = (description: string, about?: string, region?: string) =>
   `Someone wants to set up a "council" of AI advisor bots to help them think through a topic in their life.
 Design the council for what they describe below.
@@ -373,6 +375,7 @@ Rules:
 - Each bot has a clearly different perspective that is genuinely useful for THIS topic (for example practical, emotional, risk, long-term, domain expertise, the voice of someone affected). Include one constructive skeptic.
 - Use modern, practical, real-world roles people would actually ask for advice today (for example a recruiter, a financial planner type, a founder who has been there, a therapist-style listener, a data-driven realist, a friend who went through the same thing). Avoid mystical or philosophical archetypes (sages, elders, philosophers, stoics, oracles) unless the person asks for them.
 - Each persona must make the bot talk in plain, modern, concrete language: specific steps, numbers, tools and examples, not abstract wisdom.
+- ${VIEWPOINT_MIX}
 - Bots are fictional archetypes. Never impersonate a real, named, living person; if one is asked for, create an archetype "inspired by" their known public ideas instead and name it accordingly.
 - No bot may claim to be a licensed doctor, lawyer, therapist or financial adviser. A bot may have relevant knowledge but must recommend a professional for serious matters.
 - name: 1-3 words, at most 30 characters. tagline: at most 60 characters.
